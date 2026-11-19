@@ -11,3 +11,10 @@ config.txt
 .vscode/
 .idea/
 *.swp
+
+# Scion concept — internal only, not for GitHub
+SCION-CONCEPT.md
+panel-demo/
+
+# Live malware samples pulled from infected sites — never commit
+security/samples/

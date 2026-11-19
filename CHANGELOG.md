@@ -10,6 +10,32 @@ Upstream project: [itsmereal/dokploy-wp](https://github.com/itsmereal/dokploy-wp
 
 ---
 
+## [3.3.0] - 19/11/2026
+
+### Fixed
+- `blueprints/dokploypress/docker-compose.yml` — **`WORDPRESS_MEMORY_LIMIT`, `DB_MEMORY_LIMIT` and `REDIS_MEMORY_LIMIT` did nothing on GitHub-linked sites.** The README documents them, and the root `docker-compose.yml` uses them, but the blueprint that GitHub-linked sites deploy never referenced them, so `wordpress`, `db` and `redis` ran with no memory limit at all. On a 32 GB server with about 20 sites, an unbounded Redis grew to 2.8 GB and the kernel's out-of-memory killer killed it about 20 times in two days, every two minutes in each burst, stalling every app on the server. The three services now get `deploy.resources.limits.memory` (the pattern `action-scheduler` already used and that `docker stats` confirms is applied): `WORDPRESS_MEMORY_LIMIT` (default `2G`), `DB_MEMORY_LIMIT` (default `1.5G`) and `REDIS_MEMORY_LIMIT` (default `1280M`). A container that reaches its limit is restarted on its own; the server and the other sites keep running.
+- `docker-compose.yml`, `blueprints/dokploypress/docker-compose.yml` — **Redis no longer saves to disk** (`--save ""`, `--appendonly no`, and the `redis_data` volume is no longer mounted). Each restart used to reload the whole saved cache from disk before serving; after an out-of-memory kill that meant reading gigabytes back in, stalling the server again, filling up and being killed again. It is an object and page cache, so starting empty is correct. The old `<slug>_redis_data` volume is left in place and can be deleted.
+- `wordpress/docker-entrypoint-custom.sh` — **A PHP-FPM worker setting out of order no longer takes the whole stack down.** `PHP_FPM_MAX_CHILDREN=10` with `PHP_FPM_MAX_SPARE_SERVERS=14` made PHP-FPM refuse to start (exit 78), and every service waiting on `wordpress` being healthy stayed down with it. The entrypoint now corrects the values into `min_spare ≤ start ≤ max_spare ≤ max_children`, replaces anything that isn't a positive whole number with the default, and logs a ⚠️ line for each correction. The startup log now shows all four effective values.
+
+- `wordpress/dokploypress-cache-bootstrap.php` (1.2.0) — **The cache bootstrap mu-plugin no longer starts WP-CLI on every request.** It ran `wp redis enable` and `wp millicache drop` through `exec()` on every uncached page load, and each call boots a second, complete WordPress, roughly tripling the PHP work per request. It now runs a command only when its drop-in is missing (`wp-content/object-cache.php` for Redis Object Cache, `wp-content/advanced-cache.php` for MilliCache) and the plugin is installed, at most once per 5 minutes per site (transient `dokploypress_cache_bootstrap_lock`). That covers concurrent requests on a fresh site and a command that keeps failing.
+
+### Changed
+- `docker-compose.yml` — Defaults raised to match the blueprint: `WORDPRESS_MEMORY_LIMIT` `1G` → `2G`, `DB_MEMORY_LIMIT` `1G` → `1.5G`, `REDIS_MEMORY_LIMIT` `512M` → `1280M`. The old Redis limit equalled `REDIS_MAXMEMORY`, leaving Redis no room above its cache.
+- `README.md` — How to size Redis (`used_memory_peak`, hit rate, `evicted_keys`) and why a bigger cache doesn't speed up admin screens; a table of settings that must move together (`REDIS_MAXMEMORY` ↔ `REDIS_MEMORY_LIMIT`, `DB_INNODB_BUFFER_POOL_SIZE` ↔ `DB_MEMORY_LIMIT`, `PHP_FPM_MAX_CHILDREN` ↔ `WORDPRESS_MEMORY_LIMIT`); `redis_data` marked unused in the volume tables (`README.md`, `docs/hosting-guide.md`, `docs/sftp-setup.md`).
+
+### Security
+- `docker-compose.yml`, `blueprints/dokploypress/docker-compose.yml` — **WP Admin's plugin and theme file editors are now off by default (`DISALLOW_FILE_EDIT`).** With them on, anyone holding an admin login can paste PHP into any plugin from the dashboard. On inquiral.com, attackers injected a database-dumping backdoor into two plugins' main files on 27 Oct 2026; the editors are one way to do that without server access. Controlled by the new `WORDPRESS_DISALLOW_FILE_EDIT` (default `true`; set `false` to bring the editors back). Installing and updating plugins and themes from the dashboard is unaffected. The constant is set through `WORDPRESS_CONFIG_EXTRA` and skipped if `wp-config.php` already defined it earlier.
+- `README.md` — *Dashboard code editor* section documenting `WORDPRESS_DISALLOW_FILE_EDIT`.
+
+### Operator note
+- **Before redeploying, check each site's Environment.** A site that raised `REDIS_MAXMEMORY` needs `REDIS_MEMORY_LIMIT` at about 1.5× it (e.g. `1gb` → `1536M`, `1536mb` → `2304M`), or Redis restarts every time its cache fills. A site that raised `DB_INNODB_BUFFER_POOL_SIZE` needs `DB_MEMORY_LIMIT` comfortably above it. A site with a large `PHP_FPM_MAX_CHILDREN` may need `WORDPRESS_MEMORY_LIMIT` above the new `2G` default.
+- **GitHub-linked sites**: Redeploy. Data lives in named volumes (`*_data`, `*_db_data`), so recreating containers is safe. Redis comes back empty and refills within minutes. Afterwards **Plugins → Plugin File Editor** and **Appearance → Theme File Editor** are gone from WP Admin.
+- **Sites created from the one-click template** keep their own compose file. In the `redis` service, add ` --save "" --appendonly no` to the end of `command:`, remove the `- redis_data:/data` line, and set its memory limit above `REDIS_MAXMEMORY`.
+- **Sites created from the one-click template** keep their own compose file: add `defined('DISALLOW_FILE_EDIT') || define('DISALLOW_FILE_EDIT', true);` as the last line of `WORDPRESS_CONFIG_EXTRA` in the `wordpress` service, then redeploy.
+- If you already define `DISALLOW_FILE_EDIT` in `WORDPRESS_CONFIG_EXTRA_PERSISTENT`, remove it there; that block loads after `WORDPRESS_CONFIG_EXTRA` and would define the constant a second time.
+
+---
+
 ## [3.2.0] - 23/10/2026
 
 ### Fixed

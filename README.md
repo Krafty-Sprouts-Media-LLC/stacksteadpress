@@ -186,7 +186,7 @@ PHP_MAX_INPUT_VARS=3000           # Max number of form fields in one request
 ```env
 # Redis holds two things at once: WordPress's object cache, and MilliCache's
 # full-page cache. Raise this if wp millicache status shows evictions/misses
-# on a content-heavy site.
+# on a content-heavy site — and raise REDIS_MEMORY_LIMIT with it (below).
 REDIS_MAXMEMORY=512mb
 REDIS_MAXMEMORY_POLICY=allkeys-lru
 
@@ -200,6 +200,15 @@ PHP_OPCACHE_MAX_FILES=4000
 PHP_OPCACHE_VALIDATE=1
 ```
 
+Redis runs as a pure cache: when it reaches `REDIS_MAXMEMORY` it drops the least-used entries, and it never saves to disk, so a restart takes a second and starts empty instead of reloading everything. A bigger cache isn't always faster. A cache fills whatever room it's given, and a page cache keeps entries for one-off URLs (searches, bot visits) that are rarely asked for again. To size it, check a busy site after a day:
+
+```bash
+docker exec <redis-container> redis-cli info memory | grep used_memory_peak_human
+docker exec <redis-container> redis-cli info stats | grep -E "keyspace_hits|keyspace_misses|evicted_keys"
+```
+
+Hits above about 90% mean the cache is big enough. Raise `REDIS_MAXMEMORY` only when hits are low *and* `evicted_keys` keeps climbing. Slow admin screens and Media Library searches come from the database, not Redis: see `DB_INNODB_BUFFER_POOL_SIZE` below.
+
 *What these plugins actually do, and how to verify caching is working, is covered in [Common Tasks](#verifying-caching-works) and the deep-dive in [Going Further](#going-further).*
 
 ### How many requests can WordPress handle at once
@@ -212,8 +221,10 @@ PHP_OPCACHE_VALIDATE=1
 PHP_FPM_MAX_CHILDREN=6
 PHP_FPM_PM=dynamic
 
-# These three must satisfy: MIN_SPARE <= START <= MAX_SPARE, or PHP-FPM
-# refuses to start. If you raise MAX_CHILDREN, scale these up proportionally
+# These three must satisfy MIN_SPARE <= START <= MAX_SPARE <= MAX_CHILDREN.
+# Values out of that order are corrected at startup (the container log shows
+# a ⚠️ line for each one) rather than stopping PHP-FPM. If you raise
+# MAX_CHILDREN, scale these up proportionally
 # (e.g. MAX_CHILDREN=20 → START=4, MIN_SPARE=2, MAX_SPARE=8).
 PHP_FPM_START_SERVERS=2
 PHP_FPM_MIN_SPARE_SERVERS=1
@@ -234,11 +245,13 @@ A nonzero `max children reached` in the output means the pool is the bottleneck.
 
 ```env
 WORDPRESS_CPU_LIMIT=1.0
-WORDPRESS_MEMORY_LIMIT=1G
+WORDPRESS_MEMORY_LIMIT=2G
 DB_CPU_LIMIT=1.0
-DB_MEMORY_LIMIT=1G
+DB_MEMORY_LIMIT=1.5G
 REDIS_CPU_LIMIT=0.5
-REDIS_MEMORY_LIMIT=512M
+# Keep about 1.5x REDIS_MAXMEMORY: Redis needs room beyond its cache, and a
+# limit below REDIS_MAXMEMORY kills Redis before it starts evicting.
+REDIS_MEMORY_LIMIT=1280M
 NGINX_CPU_LIMIT=0.5
 NGINX_MEMORY_LIMIT=256M
 ACTION_SCHEDULER_CPU_LIMIT=0.5
@@ -246,10 +259,20 @@ ACTION_SCHEDULER_MEMORY_LIMIT=512M
 
 # How much of DB_MEMORY_LIMIT MariaDB actually uses to keep data in memory.
 # DB_MEMORY_LIMIT alone doesn't raise this — MariaDB stays at 128M unless you
-# set it. On a large site (tens of thousands of posts or more), set it to
-# about two-thirds of DB_MEMORY_LIMIT, e.g. DB_MEMORY_LIMIT=1.5G → 1G.
+# set it. Keep DB_MEMORY_LIMIT comfortably above it (connections and
+# temporary tables need memory too). Sites with 13k+ posts: 768M–1G here,
+# with DB_MEMORY_LIMIT=1.5G.
 DB_INNODB_BUFFER_POOL_SIZE=128M
 ```
+
+Every memory limit is a hard ceiling: a container that reaches it is restarted, but the server and the other sites keep running. Without limits, one runaway container can push the whole server into its out-of-memory killer, which then picks the biggest process anywhere on the server.
+
+| If you set | Also set |
+|---|---|
+| `REDIS_MAXMEMORY=1gb` | `REDIS_MEMORY_LIMIT=1536M` |
+| `REDIS_MAXMEMORY=1536mb` | `REDIS_MEMORY_LIMIT=2304M` |
+| `DB_INNODB_BUFFER_POOL_SIZE=1G` | `DB_MEMORY_LIMIT=1.5G` or more |
+| `PHP_FPM_MAX_CHILDREN=20` | `WORDPRESS_MEMORY_LIMIT` ≈ 20 × 80 MB ÷ 0.75 ≈ `2G` |
 
 These defaults are sized to just work for one site (or a few) on a typical server, with no tuning. They're **not** the right numbers if you're running many WordPress sites on the same server — memory can't safely be oversubscribed the way CPU can (an over-limit container gets killed, not just slowed down). If that's your situation, don't touch these repo defaults; instead set smaller, host-specific values per site in each site's own Dokploy Environment tab. The math for working out those numbers: total available RAM × 0.6, divided across every site/app sharing the server, weighted by how many containers each one runs.
 
@@ -262,6 +285,16 @@ WP_CRON_INTERVAL=300
 ```
 
 `DISABLE_WP_CRON=true` is set for you automatically — WordPress's own page-load-triggered pseudo-cron is turned off so this sidecar is the only scheduler. Nothing to configure there.
+
+### Dashboard code editor (off by default)
+
+```env
+# true (default) hides WP Admin's plugin and theme file editors.
+# Set to false only if you really edit PHP from the dashboard.
+WORDPRESS_DISALLOW_FILE_EDIT=true
+```
+
+WordPress normally lets any administrator edit plugin and theme PHP files from **Plugins → Plugin File Editor** and **Appearance → Theme File Editor**. Anyone who steals an admin password can use those editors to plant code on the site, so the stack turns them off by defining `DISALLOW_FILE_EDIT`. Installing and updating plugins and themes from the dashboard still works. If you already define `DISALLOW_FILE_EDIT` yourself (in `wp-config.php` or `WORDPRESS_CONFIG_EXTRA_PERSISTENT`), remove it and use this variable instead, so the constant isn't defined twice.
 
 ### Plugin background queues (Action Scheduler)
 
@@ -375,7 +408,7 @@ Three things persist on disk, named using your `STACK_SLUG`:
 |---|---|
 | `<slug>_data` | Your WordPress files (`/var/www/html`) |
 | `<slug>_db_data` | The database |
-| `<slug>_redis_data` | Redis's persisted cache data |
+| `<slug>_redis_data` | Unused since 3.3.0 (Redis no longer saves to disk); safe to delete with `docker volume rm` |
 | `<slug>_db_backup` | A one-time safety snapshot, only created during a MariaDB version upgrade — see [Upgrading the Database](#upgrading-the-database) |
 
 **Why `STACK_SLUG` matters, and why to set it before your first deploy:** these volume names are fixed the moment they're first created. If you change `STACK_SLUG` *after* your site has data, Docker doesn't rename anything — it creates brand-new, empty volumes under the new name, and your actual site stays behind in the old ones (nothing is lost, but your live site now points at empty storage until you fix it). Pick the name once, at the start, and leave it alone.

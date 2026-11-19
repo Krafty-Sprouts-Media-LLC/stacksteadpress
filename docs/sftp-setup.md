@@ -36,7 +36,7 @@ Related volumes for the same project:
 |---------------|----------|
 | `..._data` | WordPress files |
 | `..._db_data` | MariaDB database files |
-| `..._redis_data` | Redis data |
+| `..._redis_data` | Unused since 3.3.0 — Redis keeps its cache in memory only |
 
 ### Find your volume names
 

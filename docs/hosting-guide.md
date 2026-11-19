@@ -537,7 +537,7 @@ Same two paths as above — Option A needs a manual **Compose** tab edit, Option
 
 ### Your data is always safe across an update
 
-Docker volumes (`wordpress_data`, `db_data`, `redis_data`, `db_backup`) are named and persistent — a standard Redeploy never deletes them, only a manual `docker volume rm` would. The one exception: if the Compose project name changes underneath you (e.g. after certain kinds of service renames in Dokploy), a redeploy can create *new*, empty volumes instead of reusing the old ones — see [Renaming the Stack](#renaming-the-stack-in-dokploy--will-it-break-updates) above. Always back up the database before a major update regardless.
+Docker volumes (`wordpress_data`, `db_data`, `db_backup`) are named and persistent — a standard Redeploy never deletes them, only a manual `docker volume rm` would. The one exception: if the Compose project name changes underneath you (e.g. after certain kinds of service renames in Dokploy), a redeploy can create *new*, empty volumes instead of reusing the old ones — see [Renaming the Stack](#renaming-the-stack-in-dokploy--will-it-break-updates) above. Always back up the database before a major update regardless.
 
 ---
 

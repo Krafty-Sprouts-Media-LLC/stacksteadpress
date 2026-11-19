@@ -2,7 +2,7 @@
   {
     "id": "dokploypress",
     "name": "DokployPress",
-    "version": "3.2.0",
+    "version": "3.3.0",
     "description": "Unofficial WordPress stack for Dokploy — by Krafty Sprouts Media. Not affiliated with or endorsed by Dokploy. Nginx, Redis object cache, MilliCache full-page caching, phpMyAdmin, and WP-CLI.",
     "logo": "logo.svg",
     "links": {

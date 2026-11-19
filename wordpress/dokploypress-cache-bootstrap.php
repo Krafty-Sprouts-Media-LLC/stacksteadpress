@@ -6,7 +6,7 @@
  *              Dokploy — by Krafty Sprouts Media. Activates Redis Object Cache
  *              and MilliCache on the first web request after WordPress
  *              installation, so caching works without a manual redeploy.
- * Version:     1.1.0
+ * Version:     1.2.0
  * Author:      Krafty Sprouts Media LLC
  * Author URI:  https://kraftysprouts.media
  *
@@ -16,6 +16,13 @@
  */
 
 defined( 'ABSPATH' ) || exit;
+
+/**
+ * Transient that stops more than one WP-CLI drop-in repair per 5 minutes.
+ *
+ * @since 1.2.0
+ */
+const DOKPLOYPRESS_CACHE_BOOTSTRAP_LOCK = 'dokploypress_cache_bootstrap_lock';
 
 /**
  * Whether WordPress Network Setup is in progress (multisite allowed, not yet installed).
@@ -39,7 +46,8 @@ function dokploypress_cache_bootstrap_is_network_setup_pending() {
 }
 
 /**
- * Bootstrap cache plugins if installed but not yet active.
+ * Bootstrap cache plugins if installed but not yet active, and restore their
+ * drop-ins (object-cache.php, advanced-cache.php) through WP-CLI when missing.
  *
  * Complements the container entrypoint WP-CLI bootstrap — this fires on the
  * first HTTP request after the WordPress setup wizard completes.
@@ -72,18 +80,46 @@ function dokploypress_cache_bootstrap_run() {
 	$redis_plugin      = 'redis-cache/redis-cache.php';
 	$millicache_plugin = 'millicache/millicache.php';
 
-	if ( file_exists( WP_PLUGIN_DIR . '/redis-cache/redis-cache.php' ) && ! is_plugin_active( $redis_plugin ) ) {
+	$has_redis      = file_exists( WP_PLUGIN_DIR . '/redis-cache/redis-cache.php' );
+	$has_millicache = file_exists( WP_PLUGIN_DIR . '/millicache/millicache.php' );
+
+	if ( $has_redis && ! is_plugin_active( $redis_plugin ) ) {
 		activate_plugin( $redis_plugin );
 	}
 
-	if ( file_exists( WP_PLUGIN_DIR . '/millicache/millicache.php' ) && ! is_plugin_active( $millicache_plugin ) ) {
+	if ( $has_millicache && ! is_plugin_active( $millicache_plugin ) ) {
 		activate_plugin( $millicache_plugin );
 	}
 
-	if ( function_exists( 'exec' ) ) {
-		$wp_path = escapeshellarg( ABSPATH );
-		@exec( "wp redis enable --allow-root --path={$wp_path} 2>/dev/null" );
-		@exec( "wp millicache drop --allow-root --path={$wp_path} 2>/dev/null" );
+	// Each WP-CLI call boots a whole second WordPress, so only shell out when
+	// a drop-in is actually missing — not on every request.
+	$commands = array();
+
+	if ( $has_redis && ! file_exists( WP_CONTENT_DIR . '/object-cache.php' ) ) {
+		$commands[] = 'redis enable';
+	}
+
+	if ( $has_millicache && ! file_exists( WP_CONTENT_DIR . '/advanced-cache.php' ) ) {
+		$commands[] = 'millicache drop';
+	}
+
+	if ( empty( $commands ) || ! function_exists( 'exec' ) ) {
+		return;
+	}
+
+	// One attempt per lock window: concurrent requests on a cold site would
+	// otherwise each start their own WP-CLI, and a command that keeps failing
+	// would run again on every request.
+	if ( get_transient( DOKPLOYPRESS_CACHE_BOOTSTRAP_LOCK ) ) {
+		return;
+	}
+
+	set_transient( DOKPLOYPRESS_CACHE_BOOTSTRAP_LOCK, time(), 5 * MINUTE_IN_SECONDS );
+
+	$wp_path = escapeshellarg( ABSPATH );
+
+	foreach ( $commands as $command ) {
+		@exec( "wp {$command} --allow-root --path={$wp_path} 2>/dev/null" );
 	}
 }
 

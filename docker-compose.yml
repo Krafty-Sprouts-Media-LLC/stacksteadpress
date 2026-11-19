@@ -67,6 +67,11 @@ services:
       # for plugin/theme constants (e.g. an encryption key) that must reach
       # already-provisioned sites without SSH.
       - WORDPRESS_CONFIG_EXTRA_PERSISTENT=${WORDPRESS_CONFIG_EXTRA_PERSISTENT:-}
+      # Turns off the WP Admin plugin/theme code editor (DISALLOW_FILE_EDIT),
+      # so a stolen admin login can't paste PHP into a plugin from the
+      # dashboard. Set to false to bring the editor back. Read at request
+      # time below, so a bad value can't break wp-config.php.
+      - WORDPRESS_DISALLOW_FILE_EDIT=${WORDPRESS_DISALLOW_FILE_EDIT:-true}
       - WORDPRESS_CONFIG_EXTRA=
           define('WP_REDIS_HOST', 'redis');
           define('WP_REDIS_PORT', 6379);
@@ -75,6 +80,7 @@ services:
           define('MC_STORAGE_PORT', 6379);
           define('MC_STORAGE_DB', 1);
           define('DISABLE_WP_CRON', true);
+          defined('DISALLOW_FILE_EDIT') || define('DISALLOW_FILE_EDIT', !in_array(strtolower((string) getenv('WORDPRESS_DISALLOW_FILE_EDIT')), ['false', '0', 'no', 'off'], true));
       # PHP Settings
       - PHP_UPLOAD_MAX_FILESIZE=${PHP_UPLOAD_MAX_FILESIZE:-256M}
       - PHP_POST_MAX_SIZE=${PHP_POST_MAX_SIZE:-256M}
@@ -102,7 +108,7 @@ services:
       resources:
         limits:
           cpus: "${WORDPRESS_CPU_LIMIT:-1.0}"
-          memory: "${WORDPRESS_MEMORY_LIMIT:-1G}"
+          memory: "${WORDPRESS_MEMORY_LIMIT:-2G}"
     healthcheck:
       test: ["CMD-SHELL", "php-fpm-healthcheck || exit 1"]
       interval: 30s
@@ -198,7 +204,7 @@ services:
       resources:
         limits:
           cpus: "${DB_CPU_LIMIT:-1.0}"
-          memory: "${DB_MEMORY_LIMIT:-1G}"
+          memory: "${DB_MEMORY_LIMIT:-1.5G}"
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 30s
@@ -207,18 +213,22 @@ services:
       start_period: 60s
     restart: unless-stopped
 
+  # A disposable cache, not a database. maxmemory + allkeys-lru drops the
+  # least-used keys instead of growing; with no save file a restart is
+  # instant and starts empty instead of reloading gigabytes from disk (that
+  # reload stalled a whole 20-site server on every out-of-memory restart).
+  # REDIS_MEMORY_LIMIT must stay above REDIS_MAXMEMORY (about 1.5x), or the
+  # container is killed before Redis starts evicting.
   redis:
     image: redis:8-alpine
-    command: redis-server --maxmemory ${REDIS_MAXMEMORY:-512mb} --maxmemory-policy ${REDIS_MAXMEMORY_POLICY:-allkeys-lru}
-    volumes:
-      - redis_data:/data
+    command: redis-server --maxmemory ${REDIS_MAXMEMORY:-512mb} --maxmemory-policy ${REDIS_MAXMEMORY_POLICY:-allkeys-lru} --save "" --appendonly no
     networks:
       - internal
     deploy:
       resources:
         limits:
           cpus: "${REDIS_CPU_LIMIT:-0.5}"
-          memory: "${REDIS_MEMORY_LIMIT:-512M}"
+          memory: "${REDIS_MEMORY_LIMIT:-1280M}"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 30s
@@ -450,7 +460,5 @@ volumes:
     name: ${STACK_SLUG:-${COMPOSE_PROJECT_NAME:-wordpress}}_data
   db_data:
     name: ${STACK_SLUG:-${COMPOSE_PROJECT_NAME:-wordpress}}_db_data
-  redis_data:
-    name: ${STACK_SLUG:-${COMPOSE_PROJECT_NAME:-wordpress}}_redis_data
   db_backup:
     name: ${STACK_SLUG:-${COMPOSE_PROJECT_NAME:-wordpress}}_db_backup

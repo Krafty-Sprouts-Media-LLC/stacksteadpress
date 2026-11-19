@@ -72,8 +72,8 @@ EOF
 # still satisfies.
 #
 # Worst case (all workers simultaneously at the full memory_limit ceiling)
-# is now 6 x 384M = 2.25G against the default WORDPRESS_MEMORY_LIMIT=1G
-# container cap — up from stock's already-nonzero 5 x 256M = 1.28G (see
+# is now 6 x 384M = 2.25G against the default WORDPRESS_MEMORY_LIMIT=2G
+# container cap (1G before 3.3.0) — up from stock's already-nonzero 5 x 256M = 1.28G (see
 # SITE-MEMORY-EXHAUSTION-FIX.md for how that one bit a real site once).
 # This is a *theoretical* ceiling, not typical usage — PHP-FPM workers
 # rarely all peak simultaneously at their full configured limit — and the
@@ -82,15 +82,66 @@ EOF
 # a specific site, raise WORDPRESS_MEMORY_LIMIT proportionally too (see
 # the sizing formula in README's PHP-FPM Pool Settings section) — don't
 # change one without the other.
+#
+# PHP-FPM refuses to start unless min_spare <= start <= max_spare <=
+# max_children, and a refused start takes the whole stack down through the
+# service_healthy dependencies (seen with MAX_CHILDREN=10, MAX_SPARE=14).
+# Bad values are clamped into that order with a warning instead.
+
+# Prints the variable's value, or the default when it isn't a positive
+# whole number.
+fpm_int() {
+    local name="$1"
+    local default="$2"
+    local value="${!name:-${default}}"
+
+    if ! [[ "${value}" =~ ^[0-9]+$ ]] || [ "${value}" -lt 1 ]; then
+        echo "[DokployPress] ⚠️  ${name}='${value}' is not a positive whole number; using ${default}." >&2
+        value="${default}"
+    fi
+
+    echo "${value}"
+}
+
+FPM_PM="${PHP_FPM_PM:-dynamic}"
+case "${FPM_PM}" in
+    dynamic|static|ondemand) ;;
+    *)
+        echo "[DokployPress] ⚠️  PHP_FPM_PM='${FPM_PM}' is not dynamic, static or ondemand; using dynamic." >&2
+        FPM_PM="dynamic"
+        ;;
+esac
+
+FPM_MAX_CHILDREN="$(fpm_int PHP_FPM_MAX_CHILDREN 6)"
+FPM_START="$(fpm_int PHP_FPM_START_SERVERS 2)"
+FPM_MIN_SPARE="$(fpm_int PHP_FPM_MIN_SPARE_SERVERS 1)"
+FPM_MAX_SPARE="$(fpm_int PHP_FPM_MAX_SPARE_SERVERS 4)"
+
+if [ "${FPM_MAX_SPARE}" -gt "${FPM_MAX_CHILDREN}" ]; then
+    echo "[DokployPress] ⚠️  PHP_FPM_MAX_SPARE_SERVERS=${FPM_MAX_SPARE} is above PHP_FPM_MAX_CHILDREN=${FPM_MAX_CHILDREN}; using ${FPM_MAX_CHILDREN}." >&2
+    FPM_MAX_SPARE="${FPM_MAX_CHILDREN}"
+fi
+if [ "${FPM_MIN_SPARE}" -gt "${FPM_MAX_SPARE}" ]; then
+    echo "[DokployPress] ⚠️  PHP_FPM_MIN_SPARE_SERVERS=${FPM_MIN_SPARE} is above max spare servers (${FPM_MAX_SPARE}); using ${FPM_MAX_SPARE}." >&2
+    FPM_MIN_SPARE="${FPM_MAX_SPARE}"
+fi
+if [ "${FPM_START}" -lt "${FPM_MIN_SPARE}" ]; then
+    echo "[DokployPress] ⚠️  PHP_FPM_START_SERVERS=${FPM_START} is below min spare servers (${FPM_MIN_SPARE}); using ${FPM_MIN_SPARE}." >&2
+    FPM_START="${FPM_MIN_SPARE}"
+elif [ "${FPM_START}" -gt "${FPM_MAX_SPARE}" ]; then
+    echo "[DokployPress] ⚠️  PHP_FPM_START_SERVERS=${FPM_START} is above max spare servers (${FPM_MAX_SPARE}); using ${FPM_MAX_SPARE}." >&2
+    FPM_START="${FPM_MAX_SPARE}"
+fi
+
 cat > /usr/local/etc/php-fpm.d/zz-dokploypress-pool.conf << EOF
 ; PHP-FPM Pool Settings — Configurable via Environment Variables
 ; Generated at container start. Do not edit manually.
 [www]
-pm = ${PHP_FPM_PM:-dynamic}
-pm.max_children = ${PHP_FPM_MAX_CHILDREN:-6}
-pm.start_servers = ${PHP_FPM_START_SERVERS:-2}
-pm.min_spare_servers = ${PHP_FPM_MIN_SPARE_SERVERS:-1}
-pm.max_spare_servers = ${PHP_FPM_MAX_SPARE_SERVERS:-4}
+pm = ${FPM_PM}
+pm.max_children = ${FPM_MAX_CHILDREN}
+pm.start_servers = ${FPM_START}
+pm.min_spare_servers = ${FPM_MIN_SPARE}
+pm.max_spare_servers = ${FPM_MAX_SPARE}
 EOF
 
 echo "[DokployPress] PHP settings configured:"
@@ -99,8 +150,8 @@ echo "  post_max_size       : ${PHP_POST_MAX_SIZE:-256M}"
 echo "  memory_limit        : ${PHP_MEMORY_LIMIT:-384M}"
 echo "  max_execution_time  : ${PHP_MAX_EXECUTION_TIME:-300}s"
 echo "  OPcache memory      : ${PHP_OPCACHE_MEMORY:-128}MB"
-echo "  PHP-FPM pm          : ${PHP_FPM_PM:-dynamic}"
-echo "  PHP-FPM max_children: ${PHP_FPM_MAX_CHILDREN:-6}"
+echo "  PHP-FPM pm          : ${FPM_PM}"
+echo "  PHP-FPM workers     : max_children=${FPM_MAX_CHILDREN} start=${FPM_START} min_spare=${FPM_MIN_SPARE} max_spare=${FPM_MAX_SPARE}"
 
 WP_PATH="/var/www/html"
 WP_CONFIG="${WP_PATH}/wp-config.php"
