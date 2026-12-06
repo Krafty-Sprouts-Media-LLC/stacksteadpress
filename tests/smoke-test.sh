@@ -161,7 +161,7 @@ pass "The worker runs WP-Cron"
 
 info "Installing Action Scheduler to give the worker a queue..."
 ${WP} wp plugin install action-scheduler --activate >/dev/null
-${WP} sh -c "printf '%s\n' '<?php' 'add_action( \"stacksteadpress_smoke_action\", static function () { update_option( \"stacksteadpress_smoke_action_ran\", \"yes\" ); } );' >> /var/www/html/wp-content/mu-plugins/stacksteadpress-smoke-test.php"
+${WP} sh -c "printf '%s\n' 'add_action( \"stacksteadpress_smoke_action\", static function () { update_option( \"stacksteadpress_smoke_action_ran\", \"yes\" ); } );' >> /var/www/html/wp-content/mu-plugins/stacksteadpress-smoke-test.php"
 ACTION_ID=$(${WP} wp action-scheduler action create stacksteadpress_smoke_action async --group=stacksteadpress-smoke | grep -o "[0-9][0-9]*" | head -1)
 [ -n "${ACTION_ID}" ] || fail "Could not queue a test action"
 STATUS=""
