@@ -1,14 +1,27 @@
 # =============================================================================
 # compose.override.yml
-# DokployPress — Local/CI test overrides (use with main docker-compose.yml)
+# StacksteadPress — test overrides for stackstead/compose.yml
 #
-# Publishes Nginx on TEST_HTTP_PORT (default 18080) for smoke tests.
+# Builds the image from ./wordpress instead of pulling it, so the smoke test
+# checks this checkout, and publishes the web part on TEST_HTTP_PORT.
 #
-# @package DokployPress
-# @since   1.8.0
+# @package StacksteadPress
+# @since   1.0.0
 # =============================================================================
 
 services:
-  nginx:
+  web:
+    image: stacksteadpress:test
+    build: ../wordpress
+    pull_policy: build
     ports:
-      - "${TEST_HTTP_PORT:-18080}:80"
+      - "${TEST_HTTP_PORT:-18080}:8080"
+  worker:
+    image: stacksteadpress:test
+    pull_policy: never
+    environment:
+      # A short round, so the test does not wait a minute each time.
+      WORKER_INTERVAL: "5"
+  mariadb-dump:
+    image: stacksteadpress:test
+    pull_policy: never

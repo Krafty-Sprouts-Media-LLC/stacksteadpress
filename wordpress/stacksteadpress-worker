@@ -1,0 +1,89 @@
+#!/bin/bash
+# =============================================================================
+# stacksteadpress-worker
+# StacksteadPress — WordPress's background work, as its own part
+#
+# Every WORKER_INTERVAL seconds (default 60):
+#   - runs the WP-Cron events that are due (wp cron event run --due-now);
+#   - runs the Action Scheduler queue (WooCommerce, Writura and others), when
+#     a plugin that uses it is active and ACTION_SCHEDULER_RUNNER is not
+#     "disabled".
+#
+# Both run from WP-CLI, so they have no web time limit. One round finishes
+# before the next starts, so nothing runs twice; the part runs one copy at a
+# time (x-stackstead in the Compose file) for the same reason.
+#
+# DokployPress ran these as two containers: an HTTP loop on wp-cron.php
+# every 5 minutes, and an Action Scheduler loop.
+#
+# @package StacksteadPress
+# @since   1.0.0
+# =============================================================================
+
+set -u
+
+INTERVAL="${WORKER_INTERVAL:-60}"
+WP="php -d memory_limit=${PHP_MEMORY_LIMIT:-384M} /usr/local/bin/wp --path=/var/www/html"
+export WP_CLI_CACHE_DIR=/tmp/wp-cli-cache
+
+now() { date -u '+%Y-%m-%d %H:%M:%S'; }
+say() { echo "[$(now)] $*"; }
+
+say "Worker started: WP-Cron and Action Scheduler every ${INTERVAL}s."
+if [ "${ACTION_SCHEDULER_RUNNER:-enabled}" = "disabled" ]; then
+    say "Action Scheduler runner disabled (ACTION_SCHEDULER_RUNNER=disabled); WP-Cron still runs."
+fi
+
+installed=""
+waiting=""
+as_ready=""
+busy=""
+while true; do
+    if [ -z "${installed}" ]; then
+        if [ -f /var/www/html/wp-config.php ] && ${WP} core is-installed >/dev/null 2>&1; then
+            installed=1
+            say "WordPress is installed; running its background work."
+        elif [ -z "${waiting}" ]; then
+            waiting=1
+            say "Waiting for WordPress to be installed."
+        fi
+    fi
+
+    if [ -n "${installed}" ]; then
+        if ! out=$(${WP} cron event run --due-now --quiet 2>&1); then
+            echo "${out}"
+            say "WP-Cron run failed; trying again next round."
+        fi
+
+        if [ "${ACTION_SCHEDULER_RUNNER:-enabled}" != "disabled" ]; then
+            if [ -z "${as_ready}" ] && ${WP} cli has-command "action-scheduler run" >/dev/null 2>&1; then
+                as_ready=1
+                say "Action Scheduler found: running the queue every ${INTERVAL}s."
+            fi
+            if [ -n "${as_ready}" ]; then
+                if out=$(${WP} action-scheduler run --quiet 2>&1); then
+                    [ -n "${busy}" ] && say "Queue free again"
+                    busy=""
+                else
+                    case "${out}" in
+                        *"too many concurrent batches"*)
+                            # Another runner, or a long task, holds the batch: normal.
+                            if [ -z "${busy}" ]; then
+                                busy=1
+                                say "Queue busy: another runner or a long task is working; waiting"
+                            fi
+                            ;;
+                        *)
+                            busy=""
+                            echo "${out}"
+                            say "Action Scheduler run failed; checking again next round."
+                            as_ready=""
+                            ;;
+                    esac
+                fi
+            fi
+        fi
+    fi
+
+    sleep "${INTERVAL}"
+done

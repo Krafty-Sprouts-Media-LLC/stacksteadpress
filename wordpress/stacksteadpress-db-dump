@@ -1,0 +1,112 @@
+#!/bin/bash
+# =============================================================================
+# stacksteadpress-db-dump
+# StacksteadPress — a nightly dump of the database, for backups that restore
+#
+# Why: Stackstead backs up an app part's volumes while it runs. MariaDB's own
+# data folder copied that way can be caught mid-write and may not restore.
+# A dump made with --single-transaction is consistent, and the volume it is
+# written to (/dumps) is backed up like any other.
+#
+# When: once a day at DB_DUMP_AT (UTC, default 02:30, before Stackstead's
+# daily backups at 03:00), and at start when the newest dump is more than a
+# day old. The newest DB_DUMP_KEEP dumps are kept (default 3).
+#
+# A dump is written under a temporary name, checked (complete, and gzip
+# reads it back), then renamed; a failed dump never replaces a good one.
+#
+# `stacksteadpress-db-dump --now` makes one dump and exits, for example from
+# the part's terminal before a risky change.
+#
+# @package StacksteadPress
+# @since   1.0.0
+# =============================================================================
+
+set -uo pipefail
+
+DIR="/dumps"
+AT="${DB_DUMP_AT:-02:30}"
+KEEP="${DB_DUMP_KEEP:-3}"
+HOST="${WORDPRESS_DB_HOST:-mariadb}"
+USER_NAME="${WORDPRESS_DB_USER:-wordpress}"
+DB_NAME="${WORDPRESS_DB_NAME:-wordpress}"
+
+now() { date -u '+%Y-%m-%d %H:%M:%S'; }
+say() { echo "[$(now)] $*"; }
+
+if ! [[ "${AT}" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; then
+    say "DB_DUMP_AT='${AT}' is not a time like 02:30; using 02:30."
+    AT="02:30"
+fi
+if ! [[ "${KEEP}" =~ ^[1-9][0-9]*$ ]]; then
+    say "DB_DUMP_KEEP='${KEEP}' is not a whole number above 0; keeping 3."
+    KEEP=3
+fi
+
+# The password goes in a file only this process reads, never on the command
+# line, where other processes could see it.
+CNF="$(mktemp)"
+chmod 600 "${CNF}"
+trap 'rm -f "${CNF}"' EXIT
+pw="${WORDPRESS_DB_PASSWORD:-}"
+pw="${pw//\\/\\\\}"
+pw="${pw//\"/\\\"}"
+printf '[client]\nhost=%s\nuser=%s\npassword="%s"\n' "${HOST}" "${USER_NAME}" "${pw}" > "${CNF}"
+unset pw
+
+dump() {
+    local name tmp started
+    name="${DB_NAME}-$(date -u '+%Y%m%d-%H%M%S').sql.gz"
+    tmp="${DIR}/.${name}.partial"
+    started=$(date +%s)
+
+    if ! mariadb-dump --defaults-extra-file="${CNF}" --single-transaction --quick --triggers \
+            --no-tablespaces --default-character-set=utf8mb4 "${DB_NAME}" | gzip > "${tmp}"; then
+        rm -f "${tmp}"
+        say "The dump of ${DB_NAME} failed. The dumps already kept are unchanged; the next try is at ${AT} UTC or the next start."
+        return 1
+    fi
+    if ! gzip -t "${tmp}" 2>/dev/null || ! gzip -dc "${tmp}" | tail -n 1 | grep -q -- "-- Dump completed"; then
+        rm -f "${tmp}"
+        say "The dump of ${DB_NAME} is incomplete and was not kept. The dumps already kept are unchanged."
+        return 1
+    fi
+    mv "${tmp}" "${DIR}/${name}"
+    say "Dumped ${DB_NAME} to ${name} ($(du -h "${DIR}/${name}" | cut -f1), $(( $(date +%s) - started ))s)."
+
+    # Keep the newest KEEP dumps.
+    ls -1t "${DIR}"/"${DB_NAME}"-*.sql.gz 2>/dev/null | tail -n +$(( KEEP + 1 )) | while read -r old; do
+        rm -f "${old}"
+        say "Removed the older dump $(basename "${old}")."
+    done
+}
+
+say "Database dumps: ${DB_NAME} on ${HOST}, daily at ${AT} UTC, keeping ${KEEP}, in ${DIR}."
+
+# Wait until the database answers (it starts with the other parts).
+until mariadb-admin --defaults-extra-file="${CNF}" ping >/dev/null 2>&1; do
+    if [ -z "${told:-}" ]; then
+        say "Waiting for the database on ${HOST} to answer."
+        told=1
+    fi
+    sleep 10
+done
+
+if [ "${1:-}" = "--now" ]; then
+    dump
+    exit $?
+fi
+
+newest=$(ls -1t "${DIR}"/"${DB_NAME}"-*.sql.gz 2>/dev/null | head -n 1)
+if [ -z "${newest}" ] || [ $(( $(date +%s) - $(stat -c %Y "${newest}") )) -gt 86400 ]; then
+    dump
+fi
+
+while true; do
+    target=$(date -u -d "today ${AT}" +%s)
+    if [ "${target}" -le "$(date +%s)" ]; then
+        target=$(date -u -d "tomorrow ${AT}" +%s)
+    fi
+    sleep $(( target - $(date +%s) ))
+    dump
+done

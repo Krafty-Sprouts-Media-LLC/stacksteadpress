@@ -1,20 +1,10 @@
-# macOS
-.DS_Store
-
-# Env files
+# Env files: secrets never go in the repository
 .env
 .env.*
 !.env.example
-config.txt
 
 # Editor / IDE
+.DS_Store
 .vscode/
 .idea/
 *.swp
-
-# Scion concept — internal only, not for GitHub
-SCION-CONCEPT.md
-panel-demo/
-
-# Live malware samples pulled from infected sites — never commit
-security/samples/

@@ -1,15 +1,14 @@
 [
   {
-    "id": "dokploypress",
-    "name": "DokployPress",
-    "version": "3.3.0",
-    "description": "Unofficial WordPress stack for Dokploy — by Krafty Sprouts Media. Not affiliated with or endorsed by Dokploy. Nginx, Redis object cache, MilliCache full-page caching, phpMyAdmin, and WP-CLI.",
-    "logo": "logo.svg",
+    "id": "stacksteadpress",
+    "name": "StacksteadPress",
+    "version": "1.0.0",
+    "description": "WordPress for Stackstead, by Krafty Sprouts Media: WordPress on FrankenPHP, MariaDB with nightly dumps, Redis object cache and MilliCache full-page cache, and a background worker for WP-Cron and Action Scheduler.",
     "links": {
-      "github": "https://github.com/Krafty-Sprouts-Media-LLC/DokployPress",
-      "docs": "https://github.com/Krafty-Sprouts-Media-LLC/DokployPress#readme",
-      "upstream": "https://github.com/itsmereal/dokploy-wp"
+      "github": "https://github.com/Krafty-Sprouts-Media-LLC/stacksteadpress",
+      "docs": "https://github.com/Krafty-Sprouts-Media-LLC/stacksteadpress#readme",
+      "stackstead": "https://github.com/Krafty-Sprouts-Media-LLC/Stackstead"
     },
-    "tags": ["wordpress", "cms", "redis", "nginx", "dokploy", "full-page-cache", "self-hosted"]
+    "tags": ["wordpress", "stackstead", "frankenphp", "redis", "full-page-cache", "self-hosted"]
   }
 ]

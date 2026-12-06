@@ -1,69 +1,74 @@
-FROM wordpress:php8.4-fpm
-
 # =============================================================================
-# DokployPress — WordPress container image
+# StacksteadPress — the one image of the stack
 #
-# Extends the official WordPress PHP-FPM image with:
-#   - GD, ZIP, OPcache PHP extensions
-#   - Redis PHP extension (for WP Redis Object Cache)
-#   - WP-CLI (for admin automation and the migration auto-fix)
-#   - php-fpm-healthcheck (for Dokploy health checks)
-#   - Custom entrypoint for env-driven PHP config and migration self-healing
-#   - DokployPress Migration Fixer mu-plugin (Layer 2 of migration auto-fix)
-#   - DokployPress Cache Bootstrap mu-plugin (activates cache plugins on first request)
+# WordPress on FrankenPHP: PHP runs inside Caddy as one process that answers
+# plain HTTP on port 8080, so the stack needs no Nginx and no PHP-FPM.
+# Stackstead's own proxy does HTTPS, compression, the security headers and
+# the upload limit in front of it.
 #
-# @package DokployPress
+# The same image runs three parts, each with its own command:
+#   web           frankenphp (the default command): serves the site
+#   worker        stacksteadpress-worker: WP-Cron and Action Scheduler
+#   mariadb-dump  stacksteadpress-db-dump: a nightly dump of the database
+#
+# Everything runs as www-data (uid 33, as in the official WordPress image), so
+# no PHP request ever runs as root.
+#
+# @package StacksteadPress
 # @since   1.0.0
 # =============================================================================
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
-    libfreetype6-dev \
-    libjpeg62-turbo-dev \
-    libpng-dev \
-    libzip-dev \
-    unzip \
-    wget \
-    libfcgi-bin \
+# WordPress itself comes from the official image: the same core files and
+# wp-config-docker.php that DokployPress sites already run.
+FROM wordpress:php8.4-fpm AS wordpress
+
+FROM dunglas/frankenphp:1-php8.4-trixie
+
+# PHP extensions the official WordPress image has, plus Redis for the caches.
+RUN install-php-extensions bcmath exif gd intl mysqli zip imagick opcache redis
+
+# mariadb-client: the dump part's mariadb-dump (Debian trixie ships 11.8, the
+# same major as the database). unzip: the bundled plugins.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends mariadb-client unzip less \
     && rm -rf /var/lib/apt/lists/*
 
-# Configure and install PHP extensions
-RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install -j$(nproc) gd zip opcache
-
-# Install Redis extension via PECL
-RUN pecl install redis \
-    && docker-php-ext-enable redis
-
-# Install WP-CLI — pinned to a tagged release instead of the always-latest
-# gh-pages/phar/wp-cli.phar build (see IMPLEMENTATION_PLAN.md, Task 1.2).
-RUN curl -fLO https://github.com/wp-cli/wp-cli/releases/download/v2.12.0/wp-cli-2.12.0.phar \
-    && chmod +x wp-cli-2.12.0.phar \
-    && mv wp-cli-2.12.0.phar /usr/local/bin/wp \
+# WP-CLI, pinned to a tagged release.
+RUN curl -fsSL -o /usr/local/bin/wp https://github.com/wp-cli/wp-cli/releases/download/v2.12.0/wp-cli-2.12.0.phar \
+    && chmod +x /usr/local/bin/wp \
     && wp --version --allow-root
 
-# Install php-fpm-healthcheck — pinned to a tagged release instead of the
-# always-moving master ref (see IMPLEMENTATION_PLAN.md, Task 1.2).
-RUN wget -O /usr/local/bin/php-fpm-healthcheck \
-    https://raw.githubusercontent.com/renatomefi/php-fpm-healthcheck/v0.6.0/php-fpm-healthcheck \
-    && chmod +x /usr/local/bin/php-fpm-healthcheck
+# The production php.ini; the entrypoint adds the settings read from variables.
+RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 
-# Enable PHP-FPM status page for healthcheck
-RUN echo "pm.status_path = /status" >> /usr/local/etc/php-fpm.d/zz-docker.conf
+COPY --from=wordpress /usr/src/wordpress /usr/src/wordpress
 
-# Copy custom entrypoint (handles PHP config + migration auto-fix Layer 1)
-COPY docker-entrypoint-custom.sh /usr/local/bin/docker-entrypoint-custom.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint-custom.sh
+# The two cache plugins are baked in and copied into a site that lacks them,
+# so a new site needs no download at start (DokployPress had a separate
+# plugin-installer container for this).
+ARG MILLICACHE_VERSION=1.7.4
+RUN mkdir -p /usr/src/stacksteadpress/plugins \
+    && cd /tmp \
+    && curl -fsSL -o redis-cache.zip https://downloads.wordpress.org/plugin/redis-cache.latest-stable.zip \
+    && curl -fsSL -o millicache.zip "https://github.com/MilliPress/MilliCache/releases/download/v${MILLICACHE_VERSION}/millicache-${MILLICACHE_VERSION}.zip" \
+    && unzip -q redis-cache.zip -d /usr/src/stacksteadpress/plugins \
+    && unzip -q millicache.zip -d /usr/src/stacksteadpress/plugins \
+    && test -f /usr/src/stacksteadpress/plugins/redis-cache/redis-cache.php \
+    && test -f /usr/src/stacksteadpress/plugins/millicache/millicache.php \
+    && rm -f /tmp/*.zip
 
-# Bundle DokployPress mu-plugins for entrypoint deploy and fresh-volume tar extract.
-RUN mkdir -p /usr/local/lib/dokploypress /usr/src/wordpress/wp-content/mu-plugins
-COPY dokploypress-migration-fixer.php /usr/local/lib/dokploypress/dokploypress-migration-fixer.php
-COPY dokploypress-cache-bootstrap.php /usr/local/lib/dokploypress/dokploypress-cache-bootstrap.php
-COPY dokploypress-migration-fixer.php /usr/src/wordpress/wp-content/mu-plugins/dokploypress-migration-fixer.php
-COPY dokploypress-cache-bootstrap.php /usr/src/wordpress/wp-content/mu-plugins/dokploypress-cache-bootstrap.php
+COPY Caddyfile /etc/frankenphp/Caddyfile
+COPY stacksteadpress-config.php stacksteadpress-migration-fixer.php stacksteadpress-cache-bootstrap.php /usr/local/lib/stacksteadpress/
+COPY stacksteadpress-entrypoint stacksteadpress-worker stacksteadpress-db-dump stacksteadpress-healthcheck /usr/local/bin/
+RUN chmod +x /usr/local/bin/stacksteadpress-*
 
-# Set proper permissions
-RUN chown -R www-data:www-data /var/www/html
+# www-data writes the PHP settings at start, Caddy's own state, and the site.
+RUN mkdir -p /var/www/html /dumps /data/caddy /config/caddy \
+    && chown -R www-data:www-data /var/www/html /dumps /data/caddy /config/caddy "$PHP_INI_DIR/conf.d" /usr/src/wordpress /usr/src/stacksteadpress
 
-ENTRYPOINT ["docker-entrypoint-custom.sh"]
-CMD ["php-fpm"]
+USER www-data
+WORKDIR /var/www/html
+EXPOSE 8080
+
+ENTRYPOINT ["stacksteadpress-entrypoint"]
+CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]

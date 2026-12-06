@@ -1,0 +1,74 @@
+# =============================================================================
+# Caddyfile — StacksteadPress web server (FrankenPHP)
+#
+# Serves WordPress over plain HTTP on PORT (Stackstead sets it; 8080 here).
+# HTTPS, compression, the standard security headers and the upload limit are
+# done by Stackstead's proxy in front, so none of them are repeated here.
+# The rules below are the ones DokployPress's Nginx had.
+#
+# @package StacksteadPress
+# @since   1.0.0
+# =============================================================================
+
+{
+	# Stackstead's proxy holds the certificates; this server never asks for one.
+	auto_https off
+	admin off
+	frankenphp {
+		# How many PHP requests run at once (DokployPress: PHP_FPM_MAX_CHILDREN).
+		num_threads {$PHP_THREADS:6}
+	}
+}
+
+:{$PORT:8080} {
+	root * /var/www/html
+
+	# Answers without WordPress, for the health check.
+	handle /healthz {
+		respond "ok" 200
+	}
+
+	# Multisite: /wp-admin without its slash, and subfolder sites' paths to
+	# WordPress files. Only for paths that are not a real file, so a single
+	# site is not affected.
+	@wpAdminNoSlash path_regexp ^(/[^/]+)?/wp-admin$
+	redir @wpAdminNoSlash {path}/ 301
+
+	@siteWp {
+		not file
+		path_regexp siteWp ^/[^/]+(/wp-.*)$
+	}
+	rewrite @siteWp {re.siteWp.1}
+
+	@sitePhp {
+		not file
+		path_regexp sitePhp ^/[^/]+(/.*\.php)$
+	}
+	rewrite @sitePhp {re.sitePhp.1}
+
+	# Never served: hidden files, wp-config.php, XML-RPC, PHP in uploads,
+	# and the PHP files WordPress only includes.
+	@hidden path_regexp /\.
+	handle @hidden {
+		respond 403
+	}
+	@blocked path /wp-config.php /xmlrpc.php
+	handle @blocked {
+		respond 403
+	}
+	@phpInUploads path_regexp (?i)/(uploads|files)/.*\.php$
+	handle @phpInUploads {
+		respond 403
+	}
+	@includes path_regexp (?i)(wp-admin/includes|wp-includes/.*\.php$)
+	handle @includes {
+		respond 403
+	}
+
+	# Theme and plugin files carry their version in the address (?ver=), so
+	# browsers may keep them for a year.
+	@static path *.js *.css *.png *.jpg *.jpeg *.gif *.ico *.svg *.webp *.avif *.woff *.woff2 *.ttf *.eot
+	header @static Cache-Control "public, max-age=31536000, immutable"
+
+	php_server
+}

@@ -1,16 +1,16 @@
 <?php
 /**
- * Plugin Name: DokployPress Cache Bootstrap
- * Plugin URI:  https://github.com/Krafty-Sprouts-Media-LLC/DokployPress
- * Description: Must-use plugin for DokployPress. Unofficial WordPress stack for
- *              Dokploy — by Krafty Sprouts Media. Activates Redis Object Cache
+ * Plugin Name: StacksteadPress Cache Bootstrap
+ * Plugin URI:  https://github.com/Krafty-Sprouts-Media-LLC/StacksteadPress
+ * Description: Must-use plugin for StacksteadPress. WordPress stack for
+ *              Stackstead, by Krafty Sprouts Media. Activates Redis Object Cache
  *              and MilliCache on the first web request after WordPress
  *              installation, so caching works without a manual redeploy.
  * Version:     1.2.0
  * Author:      Krafty Sprouts Media LLC
  * Author URI:  https://kraftysprouts.media
  *
- * @package    DokployPress
+ * @package    StacksteadPress
  * @subpackage CacheBootstrap
  * @since      1.8.0
  */
@@ -22,7 +22,7 @@ defined( 'ABSPATH' ) || exit;
  *
  * @since 1.2.0
  */
-const DOKPLOYPRESS_CACHE_BOOTSTRAP_LOCK = 'dokploypress_cache_bootstrap_lock';
+const STACKSTEADPRESS_CACHE_BOOTSTRAP_LOCK = 'stacksteadpress_cache_bootstrap_lock';
 
 /**
  * Whether WordPress Network Setup is in progress (multisite allowed, not yet installed).
@@ -33,7 +33,7 @@ const DOKPLOYPRESS_CACHE_BOOTSTRAP_LOCK = 'dokploypress_cache_bootstrap_lock';
  * @since 1.1.0
  * @return bool
  */
-function dokploypress_cache_bootstrap_is_network_setup_pending() {
+function stacksteadpress_cache_bootstrap_is_network_setup_pending() {
 	if ( ! defined( 'WP_ALLOW_MULTISITE' ) || ! WP_ALLOW_MULTISITE ) {
 		return false;
 	}
@@ -55,7 +55,7 @@ function dokploypress_cache_bootstrap_is_network_setup_pending() {
  * @since 1.0.0
  * @return void
  */
-function dokploypress_cache_bootstrap_run() {
+function stacksteadpress_cache_bootstrap_run() {
 	static $ran = false;
 
 	if ( $ran ) {
@@ -69,7 +69,7 @@ function dokploypress_cache_bootstrap_run() {
 
 	$ran = true;
 
-	if ( dokploypress_cache_bootstrap_is_network_setup_pending() ) {
+	if ( stacksteadpress_cache_bootstrap_is_network_setup_pending() ) {
 		return;
 	}
 
@@ -110,11 +110,11 @@ function dokploypress_cache_bootstrap_run() {
 	// One attempt per lock window: concurrent requests on a cold site would
 	// otherwise each start their own WP-CLI, and a command that keeps failing
 	// would run again on every request.
-	if ( get_transient( DOKPLOYPRESS_CACHE_BOOTSTRAP_LOCK ) ) {
+	if ( get_transient( STACKSTEADPRESS_CACHE_BOOTSTRAP_LOCK ) ) {
 		return;
 	}
 
-	set_transient( DOKPLOYPRESS_CACHE_BOOTSTRAP_LOCK, time(), 5 * MINUTE_IN_SECONDS );
+	set_transient( STACKSTEADPRESS_CACHE_BOOTSTRAP_LOCK, time(), 5 * MINUTE_IN_SECONDS );
 
 	$wp_path = escapeshellarg( ABSPATH );
 
@@ -123,4 +123,4 @@ function dokploypress_cache_bootstrap_run() {
 	}
 }
 
-add_action( 'plugins_loaded', 'dokploypress_cache_bootstrap_run', 1 );
+add_action( 'plugins_loaded', 'stacksteadpress_cache_bootstrap_run', 1 );

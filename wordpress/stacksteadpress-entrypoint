@@ -1,0 +1,320 @@
+#!/bin/bash
+# =============================================================================
+# stacksteadpress-entrypoint
+# StacksteadPress — the image's entrypoint, for every part
+#
+# Every part (web, worker, mariadb-dump):
+#   1. Writes the PHP and OPcache settings from variables.
+#   Then any command other than frankenphp (the worker, the dump, wp) runs.
+#
+# The web part (frankenphp) also prepares the site before it serves:
+#   2. Waits, for a while, until the database answers. Stackstead starts all
+#      parts together, so the database may still be starting.
+#   3. Copies WordPress into a new, empty volume, and makes wp-config.php.
+#   4. Keeps the StacksteadPress block in wp-config.php (cache constants).
+#   5. Repairs wp-config.php after a migration tool replaced it.
+#   6. Repairs siteurl/home stored with an internal address.
+#   7. Multisite and WORDPRESS_CONFIG_EXTRA_PERSISTENT blocks.
+#   8. Puts the cache plugins and the mu-plugins in place.
+#
+# Runs as www-data. Steps that need the database skip themselves, with a
+# line in the log, when it does not answer.
+#
+# @package StacksteadPress
+# @since   1.0.0
+# =============================================================================
+
+set -e
+
+log() { echo "[StacksteadPress] $*"; }
+warn() { echo "[StacksteadPress] Warning: $*" >&2; }
+
+# -----------------------------------------------------------------------------
+# 1. PHP & OPcache settings from variables (every part)
+# -----------------------------------------------------------------------------
+CONF_DIR="${PHP_INI_DIR:-/usr/local/etc/php}/conf.d"
+
+cat > "${CONF_DIR}/zz-stacksteadpress.ini" << EOF
+; StacksteadPress settings, written from variables at start. Do not edit.
+upload_max_filesize = ${PHP_UPLOAD_MAX_FILESIZE:-256M}
+post_max_size       = ${PHP_POST_MAX_SIZE:-256M}
+; Above the upload size: processing an upload (thumbnails) needs room.
+memory_limit        = ${PHP_MEMORY_LIMIT:-384M}
+max_execution_time  = ${PHP_MAX_EXECUTION_TIME:-300}
+max_input_time      = ${PHP_MAX_INPUT_TIME:-300}
+max_input_vars      = ${PHP_MAX_INPUT_VARS:-3000}
+expose_php          = Off
+
+opcache.enable                  = 1
+opcache.memory_consumption      = ${PHP_OPCACHE_MEMORY:-128}
+opcache.interned_strings_buffer = 8
+opcache.max_accelerated_files   = ${PHP_OPCACHE_MAX_FILES:-4000}
+opcache.validate_timestamps     = ${PHP_OPCACHE_VALIDATE:-1}
+opcache.revalidate_freq         = 60
+opcache.enable_cli              = 0
+EOF
+
+if [ "${1:-}" != "frankenphp" ]; then
+    exec "$@"
+fi
+
+log "PHP: upload ${PHP_UPLOAD_MAX_FILESIZE:-256M}, memory ${PHP_MEMORY_LIMIT:-384M}, time limit ${PHP_MAX_EXECUTION_TIME:-300}s, ${PHP_THREADS:-6} requests at once."
+
+WP_PATH="/var/www/html"
+WP_CONFIG="${WP_PATH}/wp-config.php"
+EXPECTED_DB_HOST="${WORDPRESS_DB_HOST:-mariadb}"
+EXPECTED_DB_USER="${WORDPRESS_DB_USER:-wordpress}"
+EXPECTED_DB_NAME="${WORDPRESS_DB_NAME:-wordpress}"
+LIB="/usr/local/lib/stacksteadpress"
+
+# Stackstead sets PUBLIC_URL to the site's own domain (or its temporary
+# address), so WORDPRESS_PUBLIC_URL only has to be set to override it.
+WORDPRESS_PUBLIC_URL="${WORDPRESS_PUBLIC_URL:-${PUBLIC_URL:-}}"
+
+if [ ! -w "${WP_PATH}" ]; then
+    warn "${WP_PATH} cannot be written by www-data (uid 33). The site's files must belong to uid 33; files moved from elsewhere may need: chown -R 33:33 on the volume."
+fi
+
+# -----------------------------------------------------------------------------
+# 2. Wait for the database
+# -----------------------------------------------------------------------------
+db_answers() {
+    php -r '
+        mysqli_report(MYSQLI_REPORT_OFF);
+        $c = @mysqli_connect($argv[1], $argv[2], $argv[3], $argv[4]);
+        exit($c ? 0 : 1);
+    ' "${EXPECTED_DB_HOST}" "${EXPECTED_DB_USER}" "${WORDPRESS_DB_PASSWORD:-}" "${EXPECTED_DB_NAME}" 2>/dev/null
+}
+
+DB_READY=0
+WAIT="${DB_WAIT_SECONDS:-120}"
+for _ in $(seq 1 $(( WAIT / 3 ))); do
+    if db_answers; then
+        DB_READY=1
+        break
+    fi
+    sleep 3
+done
+if [ "${DB_READY}" = "1" ]; then
+    log "The database (${EXPECTED_DB_HOST}) answers."
+else
+    warn "The database (${EXPECTED_DB_HOST}) did not answer within ${WAIT}s. The site starts anyway and shows a database error until it does; the repairs that need it wait for the next start."
+fi
+
+# -----------------------------------------------------------------------------
+# 3. WordPress files and wp-config.php for a new volume
+# -----------------------------------------------------------------------------
+if [ ! -f "${WP_PATH}/wp-includes/version.php" ]; then
+    log "New volume: copying WordPress..."
+    cp -a /usr/src/wordpress/. "${WP_PATH}/"
+    log "WordPress copied."
+fi
+
+if [ ! -f "${WP_CONFIG}" ]; then
+    # The official image's wp-config-docker.php reads the database settings
+    # from variables at every request; each salt gets its own random value.
+    php -r '
+        $src = file_get_contents($argv[1]);
+        $src = preg_replace_callback("/put your unique phrase here/", static function () {
+            return bin2hex(random_bytes(32));
+        }, $src);
+        file_put_contents($argv[2], $src);
+    ' "${WP_PATH}/wp-config-docker.php" "${WP_CONFIG}"
+    log "wp-config.php made, with new salts."
+fi
+
+# Writes (or removes, when the content is empty) a block of PHP in
+# wp-config.php between markers. Running it again replaces the block.
+write_wp_config_block() {
+    local marker="$1"
+    local content="$2"
+
+    php -r '
+        $config_file = $argv[1] ?? "";
+        $marker      = $argv[2] ?? "";
+        $content     = trim($argv[3] ?? "");
+        $begin       = "// BEGIN STACKSTEADPRESS " . $marker;
+        $end         = "// END STACKSTEADPRESS " . $marker;
+
+        if ( "" === $config_file || ! is_readable( $config_file ) || ! is_writable( $config_file ) ) {
+            exit( 1 );
+        }
+        $contents = file_get_contents( $config_file );
+        if ( false === $contents ) {
+            exit( 1 );
+        }
+
+        // Blocks DokployPress wrote under its own name go too.
+        foreach ( array( $begin => $end, "// BEGIN DOKPLOYPRESS " . $marker => "// END DOKPLOYPRESS " . $marker ) as $b => $e ) {
+            $contents = preg_replace( "/\n?" . preg_quote( $b, "/" ) . ".*?" . preg_quote( $e, "/" ) . "\n?/s", "\n", $contents );
+        }
+
+        if ( "" !== $content ) {
+            $block = $begin . PHP_EOL . $content . PHP_EOL . $end . PHP_EOL;
+            $stop  = "/* That" . chr( 39 ) . "s all, stop editing! Happy publishing. */";
+            $req1  = "require_once ABSPATH . " . chr( 39 ) . "wp-settings.php" . chr( 39 ) . ";";
+            $req2  = "require_once ABSPATH . \"wp-settings.php\";";
+
+            if ( false !== strpos( $contents, $stop ) ) {
+                $contents = str_replace( $stop, $block . PHP_EOL . $stop, $contents );
+            } elseif ( false !== strpos( $contents, $req1 ) ) {
+                $contents = str_replace( $req1, $block . PHP_EOL . $req1, $contents );
+            } elseif ( false !== strpos( $contents, $req2 ) ) {
+                $contents = str_replace( $req2, $block . PHP_EOL . $req2, $contents );
+            } else {
+                $contents = rtrim( $contents ) . PHP_EOL . PHP_EOL . $block;
+            }
+        }
+
+        if ( false === file_put_contents( $config_file, $contents ) ) {
+            exit( 1 );
+        }
+    ' "${WP_CONFIG}" "${marker}" "${content}"
+}
+
+# -----------------------------------------------------------------------------
+# 4. The StacksteadPress block: cache and cron constants, read from variables
+#    at every request (stacksteadpress-config.php). Guarded, so a copy of the
+#    files outside this image still loads.
+# -----------------------------------------------------------------------------
+CORE_BLOCK="file_exists( '${LIB}/stacksteadpress-config.php' ) && require_once '${LIB}/stacksteadpress-config.php';"
+if write_wp_config_block "CORE" "${CORE_BLOCK}"; then
+    log "wp-config.php loads the StacksteadPress settings."
+else
+    warn "wp-config.php could not be written; the cache settings are not loaded. Check that it belongs to uid 33."
+fi
+
+# Literal define()s of these constants (from DokployPress repairs or a
+# migration tool) would stop them following the variables, so they go.
+for constant in WP_CACHE WP_REDIS_HOST WP_REDIS_PORT MC_STORAGE_HOST MC_STORAGE_PORT MC_STORAGE_DB DISABLE_WP_CRON; do
+    if wp config has "${constant}" --type=constant --path="${WP_PATH}" 2>/dev/null; then
+        wp config delete "${constant}" --type=constant --path="${WP_PATH}" 2>/dev/null \
+            && log "Removed the literal ${constant} define(); it now follows the variables."
+    fi
+done
+
+# -----------------------------------------------------------------------------
+# 5. wp-config.php after a migration tool (e.g. Migrate Guru) replaced it
+#    with another host's database settings.
+# -----------------------------------------------------------------------------
+# Only the literal single-quoted form `wp config set` writes is matched, not
+# the getenv_docker('WORDPRESS_DB_HOST', 'mysql') default in a fresh file.
+CURRENT_DB_HOST=$(grep -oP "(?<='DB_HOST', ')[^']+" "${WP_CONFIG}" 2>/dev/null || echo "")
+
+if [ -n "${CURRENT_DB_HOST}" ] && [ "${CURRENT_DB_HOST}" != "${EXPECTED_DB_HOST}" ]; then
+    log "wp-config.php names the database host '${CURRENT_DB_HOST}', not '${EXPECTED_DB_HOST}': correcting it."
+    wp config set DB_HOST     "${EXPECTED_DB_HOST}"         --path="${WP_PATH}"
+    wp config set DB_USER     "${EXPECTED_DB_USER}"         --path="${WP_PATH}"
+    wp config set DB_PASSWORD "${WORDPRESS_DB_PASSWORD:-}"  --path="${WP_PATH}" >/dev/null
+    wp config set DB_NAME     "${EXPECTED_DB_NAME}"         --path="${WP_PATH}"
+    MIGRATION_DETECTED=1
+fi
+
+# URL constants from the old host would override the database's own.
+for constant in WP_HOME WP_SITEURL; do
+    if wp config has "${constant}" --path="${WP_PATH}" 2>/dev/null; then
+        wp config delete "${constant}" --path="${WP_PATH}"
+        log "Removed ${constant} from wp-config.php (the site uses the database's addresses)."
+        MIGRATION_DETECTED=1
+    fi
+done
+
+# -----------------------------------------------------------------------------
+# 6. siteurl/home stored with an internal address (a background request that
+#    reached WordPress by a part's name) are set back to the public address.
+# -----------------------------------------------------------------------------
+is_internal_url() {
+    php -r '
+        $host = strtolower((string) parse_url($argv[1] ?? "", PHP_URL_HOST));
+        if ($host === "" || in_array($host, array("web", "nginx", "wordpress", "localhost"), true)) exit(0);
+        if (filter_var($host, FILTER_VALIDATE_IP)) exit(0);
+        exit(strpos($host, ".") === false ? 0 : 1);
+    ' "$1"
+}
+
+if [ "${DB_READY}" = "1" ] && [ -n "${WORDPRESS_PUBLIC_URL}" ] && wp core is-installed --path="${WP_PATH}" 2>/dev/null; then
+    case "${WORDPRESS_PUBLIC_URL%/}" in
+        http://*|https://*)
+            for option in siteurl home; do
+                current_url="$(wp option get "${option}" --path="${WP_PATH}" 2>/dev/null || echo "")"
+                if is_internal_url "${current_url}"; then
+                    wp option update "${option}" "${WORDPRESS_PUBLIC_URL%/}" --path="${WP_PATH}" >/dev/null
+                    log "Repaired ${option}: ${current_url:-empty} is now ${WORDPRESS_PUBLIC_URL%/}."
+                    REPAIRED_URL=1
+                fi
+            done
+            [ "${REPAIRED_URL:-0}" = "1" ] && wp cache flush --path="${WP_PATH}" >/dev/null 2>&1 || true
+            ;;
+        *)
+            warn "WORDPRESS_PUBLIC_URL must start with http:// or https://; the site address was not checked."
+            ;;
+    esac
+fi
+
+# -----------------------------------------------------------------------------
+# 7. Multisite and persistent constants
+#    WP_MULTISITE_MODE: disabled (default), subfolder or subdomain. After
+#    Network Setup, its constants go in WORDPRESS_MULTISITE_CONFIG.
+# -----------------------------------------------------------------------------
+case "${WP_MULTISITE_MODE:-disabled}" in
+    subfolder|subdomain)
+        if ! wp config has WP_ALLOW_MULTISITE --path="${WP_PATH}" 2>/dev/null; then
+            wp config set WP_ALLOW_MULTISITE true --raw --path="${WP_PATH}"
+            log "WP_ALLOW_MULTISITE set: Tools, Network Setup is available."
+        fi
+        MULTISITE_CONFIG="${WORDPRESS_MULTISITE_CONFIG:-}"
+        ;;
+    disabled|"")
+        MULTISITE_CONFIG=""
+        ;;
+    *)
+        warn "WP_MULTISITE_MODE='${WP_MULTISITE_MODE}' is not disabled, subfolder or subdomain; multisite settings were not applied."
+        MULTISITE_CONFIG=""
+        ;;
+esac
+write_wp_config_block "WORDPRESS_MULTISITE_CONFIG" "${MULTISITE_CONFIG}" || warn "The multisite block could not be written to wp-config.php."
+[ -n "${MULTISITE_CONFIG}" ] && log "WORDPRESS_MULTISITE_CONFIG applied."
+
+# Plugin and theme constants that must reach an existing site (defined(), not
+# getenv()); WORDPRESS_CONFIG_EXTRA only reaches a new wp-config.php.
+write_wp_config_block "WORDPRESS_CONFIG_EXTRA_PERSISTENT" "${WORDPRESS_CONFIG_EXTRA_PERSISTENT:-}" || warn "The WORDPRESS_CONFIG_EXTRA_PERSISTENT block could not be written to wp-config.php."
+[ -n "${WORDPRESS_CONFIG_EXTRA_PERSISTENT:-}" ] && log "WORDPRESS_CONFIG_EXTRA_PERSISTENT applied."
+
+# -----------------------------------------------------------------------------
+# 8. Cache plugins and mu-plugins
+# -----------------------------------------------------------------------------
+PLUGINS_DIR="${WP_PATH}/wp-content/plugins"
+mkdir -p "${PLUGINS_DIR}"
+for plugin in redis-cache millicache; do
+    if [ ! -d "${PLUGINS_DIR}/${plugin}" ]; then
+        cp -a "/usr/src/stacksteadpress/plugins/${plugin}" "${PLUGINS_DIR}/"
+        log "Plugin ${plugin} put in place; it is turned on with the first visit."
+    fi
+done
+
+MU_DIR="${WP_PATH}/wp-content/mu-plugins"
+mkdir -p "${MU_DIR}"
+cp "${LIB}/stacksteadpress-migration-fixer.php" "${LIB}/stacksteadpress-cache-bootstrap.php" "${MU_DIR}/"
+for legacy in dokploypress-migration-fixer.php dokploypress-cache-bootstrap.php ksm-migration-fixer.php ksm-cache-bootstrap.php; do
+    if [ -f "${MU_DIR}/${legacy}" ]; then
+        rm -f "${MU_DIR}/${legacy}"
+        log "Removed the old mu-plugin ${legacy}."
+    fi
+done
+# DokployPress's marker has the same meaning, under its old name.
+if [ -f "${WP_PATH}/ksm-migration-pending.txt" ]; then
+    mv "${WP_PATH}/ksm-migration-pending.txt" "${WP_PATH}/stacksteadpress-migration-pending.txt"
+fi
+
+# A migration tool's leftovers, or a repair above, queue the migration fixer
+# for the first visit (stacksteadpress-migration-fixer.php consumes it).
+if [ -f "${WP_PATH}/migrategurupull.php" ] || [ -d "${WP_PATH}/mg_storage" ]; then
+    MIGRATION_DETECTED=1
+fi
+if [ "${MIGRATION_DETECTED:-0}" = "1" ] && [ ! -f "${WP_PATH}/stacksteadpress-migration-pending.txt" ]; then
+    touch "${WP_PATH}/stacksteadpress-migration-pending.txt"
+    log "Migration detected: the fixer runs on the first visit."
+fi
+
+log "Starting the web server on port ${PORT:-8080}."
+exec "$@"

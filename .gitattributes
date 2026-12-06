@@ -3,3 +3,6 @@
 # shebang line (`#!/bin/bash\r`) fails to exec inside the container with
 # a misleading "no such file or directory" error.
 *.sh text eol=lf
+wordpress/stacksteadpress-* text eol=lf
+wordpress/Caddyfile text eol=lf
+*.yml text eol=lf

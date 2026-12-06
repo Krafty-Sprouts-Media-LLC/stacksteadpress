@@ -1,0 +1,13 @@
+#!/bin/sh
+# =============================================================================
+# stacksteadpress-healthcheck
+# StacksteadPress — the web part's health check
+#
+# Passes when the web server answers /healthz on its port. Stackstead switches
+# visitors to a new version only after this passes.
+#
+# @package StacksteadPress
+# @since   1.0.0
+# =============================================================================
+
+exec curl -fsS -o /dev/null --max-time 5 "http://127.0.0.1:${PORT:-8080}/healthz"

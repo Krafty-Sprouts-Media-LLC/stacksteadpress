@@ -1,14 +1,44 @@
 # Changelog
 
-All notable changes to **DokployPress** will be documented in this file.
+All notable changes to **StacksteadPress** are listed here. It follows [Semantic Versioning](https://semver.org/).
 
-Formerly released as **KSM WPDokploystack** (versions 1.x).
-
-This project adheres to [Semantic Versioning](https://semver.org/).
-
-Upstream project: [itsmereal/dokploy-wp](https://github.com/itsmereal/dokploy-wp) by [Al-Mamun Talukder](https://itsmereal.com)
+StacksteadPress started from **DokployPress** 3.3.0 (formerly KSM WPDokploystack, based on [itsmereal/dokploy-wp](https://github.com/itsmereal/dokploy-wp) by [Al-Mamun Talukder](https://itsmereal.com)). DokployPress's own history is kept below 1.0.0.
 
 ---
+
+## [1.0.0] - 06/12/2026
+
+The DokployPress stack, changed to run on [Stackstead](https://github.com/Krafty-Sprouts-Media-LLC/Stackstead) instead of Dokploy.
+
+### Changed
+- **One image, `ghcr.io/krafty-sprouts-media-llc/stacksteadpress`, on FrankenPHP.** PHP runs inside Caddy as one process that answers HTTP itself, so the `nginx` container is gone, and with it the `NGINX_*` settings and the rule that `NGINX_FASTCGI_TIMEOUT` must equal `PHP_MAX_EXECUTION_TIME`. Stackstead's proxy does HTTPS, compression and the security headers. DokployPress's Nginx rules (blocked paths, multisite rewrites, long cache for static files) are in `wordpress/Caddyfile`.
+- **Everything runs as `www-data`**, the web server included; no PHP request runs as root.
+- **`PHP_FPM_*` settings are replaced by `PHP_THREADS`** (default 6): how many PHP requests run at once.
+- **Install by importing `stackstead/compose.yml`** in Stackstead (Import Compose file). The Dokploy template, `template.toml`, `meta.json` template fields and `blueprints/` are gone.
+- **One database password, `DB_PASSWORD`**, used by MariaDB and WordPress; `DB_ROOT_PASSWORD` for MariaDB's root. Stackstead makes both on import. `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD` and `WORDPRESS_DB_PASSWORD` are no longer set by hand.
+- **Parts are named by role:** `web`, `worker`, `mariadb`, `mariadb-dump`, `redis` (DokployPress: `wordpress`, `nginx`, `db`, ...). `WORDPRESS_DB_HOST` is `mariadb`; a migrated `wp-config.php` that names `db` is corrected at start.
+- **The cache constants live in a block of `wp-config.php`** that loads `stacksteadpress-config.php` from the image, instead of `WORDPRESS_CONFIG_EXTRA`. Redis is read from `REDIS_URL` when Stackstead manages it (with its password), or is the `redis` part with no password.
+- **The site address follows Stackstead's `PUBLIC_URL`**; `WORDPRESS_PUBLIC_URL` only overrides it.
+- **WP-Cron and Action Scheduler run in one `worker` part**, every 60 seconds (`WORKER_INTERVAL`), from WP-CLI. DokployPress ran WP-Cron every 5 minutes over HTTP in a separate container. `WP_CRON_INTERVAL` and `ACTION_SCHEDULER_INTERVAL` are replaced by `WORKER_INTERVAL`; `ACTION_SCHEDULER_RUNNER=disabled` still turns the queue off.
+- **The cache plugins are in the image** and copied into a site that lacks them; the `plugin-installer` container is gone.
+- **Memory limits are part settings in Stackstead** (Resources & copies), not `*_MEMORY_LIMIT` variables. The defaults are the same.
+- The mu-plugins are renamed `stacksteadpress-*`; the old `dokploypress-*` and `ksm-*` files are removed at start, and DokployPress's migration marker is carried over.
+
+### Added
+- **`mariadb-dump`: a nightly dump of the database** (02:30 UTC, `DB_DUMP_AT`; newest 3 kept, `DB_DUMP_KEEP`) into its own volume, which Stackstead backs up. Stackstead copies MariaDB's data folder while it runs, and such a copy may not restore; the dump does. `stacksteadpress-db-dump --now` makes one on demand.
+- The web part waits up to 2 minutes (`DB_WAIT_SECONDS`) for the database at start: Stackstead starts all parts together.
+- `tests/static-checks.sh`: checks, without Docker, that the Compose file holds nothing Stackstead's import refuses or runs differently.
+- The smoke test now proves a MilliCache page cache hit, the blocked paths, WP-Cron through the worker, and a complete dump. No image is published unless it passes.
+
+### Removed
+- phpMyAdmin and SFTP (the `tools` profile). Stackstead's Files tab browses, edits, uploads and downloads the site's files; see `docs/guide.md` for the database.
+- The one-time MariaDB 10.6 snapshot (`db-preupgrade-snapshot`); new sites start on 11.8.
+- `STACK_SLUG`: Stackstead names each environment's volumes itself.
+- The legacy `/blogs.dir` alias for pre-3.5 multisite installs.
+
+---
+
+# DokployPress history
 
 ## [3.3.0] - 19/11/2026
 

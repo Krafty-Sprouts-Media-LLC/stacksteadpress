@@ -1,9 +1,9 @@
 <?php
 /**
- * Plugin Name: DokployPress Migration Fixer
- * Plugin URI:  https://github.com/Krafty-Sprouts-Media-LLC/DokployPress
- * Description: Must-use plugin for DokployPress. Unofficial WordPress stack for
- *              Dokploy — by Krafty Sprouts Media. Automatically runs
+ * Plugin Name: StacksteadPress Migration Fixer
+ * Plugin URI:  https://github.com/Krafty-Sprouts-Media-LLC/StacksteadPress
+ * Description: Must-use plugin for StacksteadPress. WordPress stack for
+ *              Stackstead, by Krafty Sprouts Media. Automatically runs
  *              WordPress-level post-migration cleanup after a migration tool
  *              (e.g. Migrate Guru) completes. Handles permalink flushing,
  *              Redis cache reconnection, migration artefact removal, and
@@ -17,7 +17,7 @@
  * WordPress container entrypoint on every container start, ensuring it
  * survives migration tool overwrites of wp-content.
  *
- * @package    DokployPress
+ * @package    StacksteadPress
  * @subpackage MigrationFixer
  * @since      1.7.0
  */
@@ -26,13 +26,13 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * DokployPress_Migration_Fixer
+ * StacksteadPress_Migration_Fixer
  *
  * Hooks into WordPress init to detect and handle post-migration state.
  * All actions are gated behind a marker file check so there is zero
  * performance impact on normal (non-migration) requests.
  */
-class DokployPress_Migration_Fixer {
+class StacksteadPress_Migration_Fixer {
 
 	/**
 	 * Marker file written by the migration tool (or our entrypoint) to
@@ -42,7 +42,7 @@ class DokployPress_Migration_Fixer {
 	 * @since 1.0.0
 	 * @var string
 	 */
-	const MARKER_FILE = 'ksm-migration-pending.txt';
+	const MARKER_FILE = 'stacksteadpress-migration-pending.txt';
 
 	/**
 	 * Log file for recording what was fixed.
@@ -51,7 +51,7 @@ class DokployPress_Migration_Fixer {
 	 * @since 1.0.0
 	 * @var string
 	 */
-	const LOG_FILE = WP_CONTENT_DIR . '/dokploypress-migration-fixer.log';
+	const LOG_FILE = WP_CONTENT_DIR . '/stacksteadpress-migration-fixer.log';
 
 	/**
 	 * Stack-native cache plugins — always kept active on this stack.
@@ -144,6 +144,7 @@ class DokployPress_Migration_Fixer {
 		}
 
 		$internal_hosts = array(
+			'web',
 			'nginx',
 			'wordpress',
 			'localhost',
@@ -190,7 +191,7 @@ class DokployPress_Migration_Fixer {
 		}
 
 		$log   = array();
-		$log[] = '[' . gmdate( 'Y-m-d H:i:s' ) . '] DokployPress Migration Fixer — post-migration cleanup started.';
+		$log[] = '[' . gmdate( 'Y-m-d H:i:s' ) . '] StacksteadPress Migration Fixer — post-migration cleanup started.';
 
 		self::flush_object_cache( $log );
 		self::deactivate_conflicting_cache_plugins( $log );
@@ -213,7 +214,7 @@ class DokployPress_Migration_Fixer {
 			$log[] = '  ✅ Migration marker removed.';
 		}
 
-		$log[] = '[' . gmdate( 'Y-m-d H:i:s' ) . '] DokployPress Migration Fixer — cleanup complete.';
+		$log[] = '[' . gmdate( 'Y-m-d H:i:s' ) . '] StacksteadPress Migration Fixer — cleanup complete.';
 		$log[] = str_repeat( '-', 60 );
 
 		file_put_contents( self::LOG_FILE, implode( PHP_EOL, $log ) . PHP_EOL, FILE_APPEND | LOCK_EX );
@@ -316,7 +317,7 @@ class DokployPress_Migration_Fixer {
 	}
 
 	/**
-	 * Align siteurl/home with the domain Dokploy is serving.
+	 * Align siteurl/home with the domain Stackstead is serving.
 	 * Full URL replacement in post content and plugin data is left to WP-CLI or a plugin.
 	 *
 	 * @since 1.1.0
@@ -337,7 +338,7 @@ class DokployPress_Migration_Fixer {
 			$log[] = "  — siteurl already correct: {$stored_url}";
 		}
 
-		$log[] = '  — For URLs in content/widgets/plugins run: wp search-replace (see docs/hosting-guide.md).';
+		$log[] = '  — For URLs in content/widgets/plugins run: wp search-replace (see docs/guide.md in the StacksteadPress repository).';
 	}
 
 	/**
@@ -533,4 +534,4 @@ class DokployPress_Migration_Fixer {
 	}
 }
 
-DokployPress_Migration_Fixer::init();
+StacksteadPress_Migration_Fixer::init();
