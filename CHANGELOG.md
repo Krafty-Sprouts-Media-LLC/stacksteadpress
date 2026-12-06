@@ -6,6 +6,16 @@ StacksteadPress started from **DokployPress** 3.3.0 (formerly KSM WPDokploystack
 
 ---
 
+## [1.0.1] - 06/12/2026
+
+### Added
+- `WORDPRESS_ALLOW_XMLRPC` (default `false`). `xmlrpc.php` stays closed unless it is `true`: Jetpack needs it open, because WordPress.com reaches the site through it. DokployPress closed it with no way to open it.
+
+### Fixed
+- `/.well-known/` is served. The rule against hidden files also closed it, which stops plugins that answer domain checks there, such as Apple Pay's for WooCommerce Stripe. Other hidden files (`.env`, `.git`, `.htaccess`) still answer 403.
+
+---
+
 ## [1.0.0] - 06/12/2026
 
 The DokployPress stack, changed to run on [Stackstead](https://github.com/Krafty-Sprouts-Media-LLC/Stackstead) instead of Dokploy.

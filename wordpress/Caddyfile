@@ -46,14 +46,29 @@
 	}
 	rewrite @sitePhp {re.sitePhp.1}
 
-	# Never served: hidden files, wp-config.php, XML-RPC, PHP in uploads,
-	# and the PHP files WordPress only includes.
-	@hidden path_regexp /\.
+	# Never served: hidden files, wp-config.php, PHP in uploads, and the PHP
+	# files WordPress only includes. /.well-known/ stays open: plugins answer
+	# domain checks there (Apple Pay for WooCommerce Stripe, for example).
+	@hidden {
+		path_regexp /\.
+		not path /.well-known/*
+	}
 	handle @hidden {
 		respond 403
 	}
-	@blocked path /wp-config.php /xmlrpc.php
+	@blocked path /wp-config.php
 	handle @blocked {
+		respond 403
+	}
+
+	# XML-RPC is a common target for password guessing, so it is closed unless
+	# WORDPRESS_ALLOW_XMLRPC is true. Jetpack needs it open: WordPress.com
+	# reaches the site through it. (Read when the server starts.)
+	@xmlrpc {
+		path /xmlrpc.php
+		expression `"{$WORDPRESS_ALLOW_XMLRPC:false}".lowerAscii() != "true"`
+	}
+	handle @xmlrpc {
 		respond 403
 	}
 	@phpInUploads path_regexp (?i)/(uploads|files)/.*\.php$

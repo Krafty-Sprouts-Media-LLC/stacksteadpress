@@ -136,6 +136,10 @@ for path in /wp-config.php /xmlrpc.php /wp-content/uploads/x.php /.env /wp-inclu
 done
 pass "Blocked paths answer 403"
 
+code=$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/.well-known/stacksteadpress-test")
+[ "${code}" != "403" ] || fail "/.well-known/ is blocked; plugins answer domain checks there"
+pass "/.well-known/ is reachable"
+
 code=$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/wp-login.php")
 [ "${code}" = "200" ] || fail "/wp-login.php answered ${code}, expected 200"
 pass "wp-login.php answers"

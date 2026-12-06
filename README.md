@@ -58,6 +58,7 @@ Change a setting in the part's **Variables** in Stackstead (or the environment's
 | `WORKER_INTERVAL` (on `worker`) | `60` | Seconds between rounds of WP-Cron and Action Scheduler. |
 | `ACTION_SCHEDULER_RUNNER` (on `worker`) | `enabled` | `disabled` turns the queue runner off; WP-Cron still runs. |
 | `DB_DUMP_AT`, `DB_DUMP_KEEP` (on `mariadb-dump`) | `02:30`, `3` | When the nightly dump runs (UTC) and how many are kept. Keep it before the 03:00 backups. |
+| `WORDPRESS_ALLOW_XMLRPC` (on `web`) | `false` | `xmlrpc.php` answers 403, as password guessing often goes through it. Set `true` for Jetpack (WordPress.com reaches the site through it) or the WordPress mobile app's older features. |
 | `WORDPRESS_DISALLOW_FILE_EDIT` | `true` | Keeps WP Admin's plugin and theme code editors off. `false` brings them back. |
 | `WORDPRESS_PUBLIC_URL` | Stackstead's `PUBLIC_URL` | The site's address, used to repair an address WordPress stored wrongly. Set it only to override. |
 | `WORDPRESS_CONFIG_EXTRA_PERSISTENT` | none | PHP written into `wp-config.php` at each start, for plugin constants, for example `define('MY_KEY', 'value');`. |
