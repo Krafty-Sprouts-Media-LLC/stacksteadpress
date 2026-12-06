@@ -66,6 +66,9 @@ RUN chmod +x /usr/local/bin/stacksteadpress-*
 RUN mkdir -p /var/www/html /dumps /data/caddy /config/caddy \
     && chown -R www-data:www-data /var/www/html /dumps /data/caddy /config/caddy "$PHP_INI_DIR/conf.d" /usr/src/wordpress /usr/src/stacksteadpress
 
+# www-data's home (/var/www) is not writable; WP-CLI keeps its cache here.
+ENV WP_CLI_CACHE_DIR=/tmp/wp-cli-cache
+
 USER www-data
 WORKDIR /var/www/html
 EXPOSE 8080
