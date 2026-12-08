@@ -42,7 +42,7 @@ cat > "${CONF_DIR}/zz-stacksteadpress.ini" << EOF
 upload_max_filesize = ${PHP_UPLOAD_MAX_FILESIZE:-256M}
 post_max_size       = ${PHP_POST_MAX_SIZE:-256M}
 ; Above the upload size: processing an upload (thumbnails) needs room.
-memory_limit        = ${PHP_MEMORY_LIMIT:-384M}
+memory_limit        = ${PHP_MEMORY_LIMIT:-256M}
 max_execution_time  = ${PHP_MAX_EXECUTION_TIME:-300}
 max_input_time      = ${PHP_MAX_INPUT_TIME:-300}
 max_input_vars      = ${PHP_MAX_INPUT_VARS:-3000}
@@ -61,7 +61,7 @@ if [ "${1:-}" != "frankenphp" ]; then
     exec "$@"
 fi
 
-log "PHP: upload ${PHP_UPLOAD_MAX_FILESIZE:-256M}, memory ${PHP_MEMORY_LIMIT:-384M}, time limit ${PHP_MAX_EXECUTION_TIME:-300}s, ${PHP_THREADS:-6} requests at once."
+log "PHP: upload ${PHP_UPLOAD_MAX_FILESIZE:-256M}, memory ${PHP_MEMORY_LIMIT:-256M}, time limit ${PHP_MAX_EXECUTION_TIME:-300}s, ${PHP_THREADS:-6} requests at once."
 
 WP_PATH="/var/www/html"
 WP_CONFIG="${WP_PATH}/wp-config.php"

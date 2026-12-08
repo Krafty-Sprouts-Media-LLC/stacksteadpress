@@ -50,12 +50,12 @@ Change a setting in the part's **Variables** in Stackstead (or the environment's
 | Variable | Default | What it does |
 |---|---|---|
 | `PHP_UPLOAD_MAX_FILESIZE`, `PHP_POST_MAX_SIZE` | `256M` | Largest upload. Move both together, and the proxy's **Largest upload** with them. |
-| `PHP_MEMORY_LIMIT` | `384M` | PHP memory per request. Keep it above the upload size. |
+| `PHP_MEMORY_LIMIT` | `256M` | The most memory one PHP request may use. A typical page uses far less (40 to 80 MB). Uploads are written to disk, so it need not be above the upload size. Raise it to `384M` only for a plugin that asks, and raise `web`'s memory limit with it. |
 | `PHP_MAX_EXECUTION_TIME`, `PHP_MAX_INPUT_TIME` | `300` | Seconds a request may run. There is no second web server limit to match any more. |
 | `PHP_MAX_INPUT_VARS` | `3000` | Form fields per request. |
 | `PHP_THREADS` | `6` | PHP requests that run at once (DokployPress: `PHP_FPM_MAX_CHILDREN`). With more, raise the part's memory limit too: about 80 MB each, plus room. |
 | `PHP_OPCACHE_MEMORY`, `PHP_OPCACHE_MAX_FILES`, `PHP_OPCACHE_VALIDATE` | `128`, `4000`, `1` | OPcache. Leave validate at `1` so plugin updates show without a restart. |
-| `DB_INNODB_BUFFER_POOL_SIZE` (on `mariadb` kept as an app) | `256M` | How much data MariaDB keeps in memory. Sites with 13,000 posts or more: `768M` to `1G`, with `mariadb`'s memory limit at 1.5 GB or more. A managed `mariadb` sets it to half its memory limit: raise the limit on its **Settings** instead. |
+| `DB_INNODB_BUFFER_POOL_SIZE` (on `mariadb` kept as an app) | `96M` | How much data MariaDB keeps in memory. Sites with 13,000 posts or more, or a shop: `256M` to `512M`, with `mariadb`'s memory limit at 768 MB or more. A managed `mariadb` sets it to half its memory limit: raise the limit on its **Settings** instead. |
 | `ACTION_SCHEDULER_RUNNER` (on `worker`) | `enabled` | `disabled` turns the queue runner off; WP-Cron still runs. |
 | `WORDPRESS_ALLOW_XMLRPC` (on `web`) | `false` | `xmlrpc.php` answers 403, as password guessing often goes through it. Set `true` for Jetpack (WordPress.com reaches the site through it) or the WordPress mobile app's older features. |
 | `WORDPRESS_DISALLOW_FILE_EDIT` | `true` | Keeps WP Admin's plugin and theme code editors off. `false` brings them back. |
@@ -63,7 +63,7 @@ Change a setting in the part's **Variables** in Stackstead (or the environment's
 | `WORDPRESS_CONFIG_EXTRA_PERSISTENT` | none | PHP written into `wp-config.php` at each start, for plugin constants, for example `define('MY_KEY', 'value');`. |
 | `WP_MULTISITE_MODE`, `WORDPRESS_MULTISITE_CONFIG` | `disabled` | Multisite: see [docs/guide.md](docs/guide.md#multisite). |
 
-Memory and CPU limits are part settings, under **Resources & copies**: `web` 2 GB, `mariadb` 1.5 GB, `worker` 512 MB. Each limit is a ceiling: a part that reaches it restarts, and the server and the other sites keep running.
+Memory and CPU limits are part settings, under **Resources & copies**: `web` 512 MB, `mariadb` 384 MB, `worker` 256 MB, `redis` 128 MB, about 1.25 GB a site. They were measured (1.1.2): a site with 200 posts uses about 300 MB in all, `web` 110 to 180 MB under load, and ran at these limits under 1,200 cached pages and 20 uncached searches at once with nothing stopped. A shop (WooCommerce) or a busy site: `web` 768 MB to 1 GB and `mariadb` 768 MB. Each limit is a ceiling: a part that reaches it restarts, and the server and the other sites keep running.
 
 Any other variable you add reaches WordPress through `getenv()`, for a theme or plugin licence key.
 
