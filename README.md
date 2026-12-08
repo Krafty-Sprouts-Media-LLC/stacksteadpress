@@ -13,7 +13,7 @@ It is the successor of [DokployPress](https://github.com/Krafty-Sprouts-Media-LL
 | `web` | WordPress on FrankenPHP: PHP 8.4 inside Caddy, one process, plain HTTP on 8080. Stackstead's proxy gives it its domain, HTTPS, compression and security headers. |
 | `worker` | Runs WP-Cron and the Action Scheduler queue (WooCommerce, Writura and others) every minute, from WP-CLI, with no web time limit. A scheduled part: each run shows in **Scheduled runs** with how it ended, and a failed or missed run raises an alert. |
 | `mariadb` | The database, MariaDB 11.8, run by Stackstead as a managed database (step 2 below): backed up every night as a dump, the backups tested by restoring them, and each app given its own database user. |
-| `redis` | The object cache and the page cache. A Redis managed by Stackstead (steps 2 and 3 below). |
+| `redis` | The object cache and the page cache. A Redis managed by Stackstead (steps 2 and 4 below). |
 
 `web` and `worker` run the same image, `ghcr.io/krafty-sprouts-media-llc/stacksteadpress`, and deploy together as the deploy group `wordpress`. Everything in it runs as `www-data`, never as root.
 
@@ -30,9 +30,9 @@ Nothing is built on your server. GitHub builds the image at each release and pub
    - `redis`, a Redis that Stackstead manages, linked to `web` and `worker` as `REDIS_URL`.
 
    **Its name** is your name for the site (for example `My Site`): each site is its own app, so four sites are four apps from the same repository, each with these four parts. Pick the server, then add it.
-3. **Redis as a cache.** Open `redis`, **Settings**, and choose **Persistence: None**, **When memory is full: allkeys-lru**, and a memory limit of **512 MB**: it is a cache, so it starts empty after a restart and drops the least-used entries when full.
-4. **Uploads.** Stackstead's proxy takes uploads of up to 100 MB. The stack allows 256 MB. On the `web` part, under **Domains**, set **Largest upload** to 256 MB, or to whatever you give `PHP_UPLOAD_MAX_FILESIZE`.
-5. **Deploy.** Adding the app deploys it; if you added it without deploying, choose **Deploy**. When `web` shows **Running**, open its temporary address and finish WordPress's setup screen. Visit the home page once while signed out: that turns the cache plugins on.
+3. **The first deploy.** Adding the app deploys it; if you added it without deploying, choose **Deploy**. When `web` shows **Running**, open its temporary address and finish WordPress's setup screen. Visit the home page once while signed out: that turns the cache plugins on.
+4. **Redis as a cache.** Open `redis`, **Settings**, and choose **Persistence: None**, **When memory is full: allkeys-lru**, and a memory limit of **512 MB**: it is a cache, so it starts empty after a restart and drops the least-used entries when full. Stackstead says on each setting whether it applies at once or at the next restart; for the second, restart `redis` (nothing is lost: it is a cache).
+5. **Uploads.** Stackstead's proxy takes uploads of up to 100 MB. The stack allows 256 MB. On the `web` part, under **Domains**, set **Largest upload** to 256 MB, or to whatever you give `PHP_UPLOAD_MAX_FILESIZE`.
 6. **Your domain.** On `web`, add the domain under **Domains** and point its DNS where Stackstead says. HTTPS starts once the name points at the server. WordPress takes the new address from Stackstead (`PUBLIC_URL`) at the next start.
 7. **Backups.** With a backup storage added in Stackstead (**Backups, Storage**), every part backs up by itself each night at 03:00 UTC: the site's files (`web`), the database (`mariadb`, as a dump) and each part's settings. Check that **Coverage** shows the app **Covered**. To restore, open the part's **Backups** and choose **Restore into a test copy**: see [docs/guide.md](docs/guide.md#restore-the-database).
 

@@ -84,7 +84,7 @@ services:
       one-copy-at-a-time: true
       schedule: "* * * * *"
 
-  # The database. At import, choose Managed database for it (README):
+  # The database. Stackstead makes it a managed database when the app is added (README):
   # Stackstead runs MariaDB 11.8, backs it up as a dump every night and
   # tests that the backups restore. Kept as an app, it runs as written
   # below, one copy at a time (two MariaDBs must never open the same data),
@@ -114,8 +114,8 @@ services:
     x-stackstead:
       one-copy-at-a-time: true
 
-  # The object cache and MilliCache's page cache. At import, choose Managed
-  # database for it (README): Stackstead then runs it and gives WordPress
+  # The object cache and MilliCache's page cache. Stackstead makes it a managed
+  # database when the app is added (README): it runs it and gives WordPress
   # REDIS_URL. Run as an app, it uses the settings below and no password.
   redis:
     image: redis:8-alpine

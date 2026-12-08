@@ -12,7 +12,7 @@ StacksteadPress started from **DokployPress** 3.3.0 (formerly KSM WPDokploystack
 - **`compose.yml` is at the top of the repository** (it was `stackstead/compose.yml`). Stackstead's **Add app** reads a Compose file only there: it then makes the four parts, with `mariadb` and `redis` as managed databases, running the image GitHub publishes. Before, it found only `wordpress/Dockerfile` and made one part to build on the server.
 - **The README's steps are Add app, GitHub, this repository** (or your fork), in place of **New project**, which Stackstead's dashboard no longer has.
 
-The image is the same as 1.1.0's.
+The image is built from the same code as 1.1.0, published as `:1.1.1`.
 
 ## [1.1.0] - 08/12/2026
 
