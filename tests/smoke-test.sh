@@ -163,6 +163,10 @@ done
 [ -n "${CRON}" ] || { ${COMPOSE} logs --tail 20 worker; fail "The worker did not run the WP-Cron event"; }
 pass "The worker runs WP-Cron"
 
+# On Stackstead the worker is a scheduled part: one round, then it exits 0.
+${COMPOSE} exec -T worker stacksteadpress-worker --once || fail "One round of the worker (--once) did not exit 0"
+pass "One round of the worker exits 0, as a scheduled run"
+
 info "Installing Action Scheduler to give the worker a queue..."
 ${WP} wp plugin install action-scheduler --activate >/dev/null
 ${WP} sh -c "printf '%s\n' 'add_action( \"stacksteadpress_smoke_action\", static function () { update_option( \"stacksteadpress_smoke_action_ran\", \"yes\" ); } );' >> /var/www/html/wp-content/mu-plugins/stacksteadpress-smoke-test.php"

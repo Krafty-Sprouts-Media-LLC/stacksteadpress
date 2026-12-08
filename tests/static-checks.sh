@@ -64,20 +64,24 @@ assert_file_contains "${K}" "'DISALLOW_FILE_EDIT'" "Config turns the dashboard c
 assert_file_contains "${C}" 'WORDPRESS_DB_PASSWORD: ${DB_PASSWORD}' "WordPress uses the one DB_PASSWORD"
 assert_file_contains "${C}" 'MARIADB_PASSWORD: ${DB_PASSWORD}' "MariaDB uses the one DB_PASSWORD"
 assert_file_contains "${C}" '--save", "", "--appendonly", "no"' "Redis as an app keeps no save file"
-for svc in mariadb worker mariadb-dump; do
+for svc in mariadb worker; do
 	awk -v s="  ${svc}:" '$0==s{f=1;next} f&&/^  [a-z]/{exit} f' "${C}" | grep -q 'one-copy-at-a-time: true' 		|| fail "${svc} must run one copy at a time"
 	pass "${svc} runs one copy at a time"
 done
-for bad in 'env_file' 'extends:' 'profiles:' 'dokploy-network' '$$'; do
+# 1.1.0: the worker is a scheduled part that runs one round (Stackstead #1426).
+awk '$0=="  worker:"{f=1;next} f&&/^  [a-z]/{exit} f' "${C}" | grep -q 'schedule: "\* \* \* \* \*"' || fail "The worker must be scheduled every minute"
+assert_file_contains "${C}" 'command: ["stacksteadpress-worker", "--once"]' "The worker runs one round per run"
+# 1.1.0: Stackstead dumps MariaDB itself (Stackstead #1428, #96): no dump part.
+if grep -Eq '^  mariadb-dump:' "${C}"; then
+	fail "The Compose file still has the mariadb-dump part"
+fi
+pass "No dump part: Stackstead backs MariaDB up itself"
+for bad in 'env_file' 'extends:' 'profiles:' 'dokploy-network' '$$' 'sh", "-c'; do
 	if grep -Fq -- "${bad}" "${C}"; then
-		fail "The Compose file holds '${bad}', which Stackstead's import refuses or runs as written"
+		fail "The Compose file holds '${bad}', which Stackstead's import refuses or no longer needs"
 	fi
 done
 pass "The Compose file holds nothing Stackstead's import refuses"
-if grep -nE '^\s+command:.*\$\{' "${C}"; then
-	fail "A command holds \${...}; Stackstead runs commands as written"
-fi
-pass "No command depends on Compose filling in variables"
 
 echo ""
 echo "=============================================="
