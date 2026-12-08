@@ -49,10 +49,22 @@ failed=""
 # round runs WP-Cron and the queue once; failed is set when either fails.
 round() {
     if [ -z "${installed}" ]; then
-        if [ -f /var/www/html/wp-config.php ] && ${WP} core is-installed >/dev/null 2>&1; then
-            installed=1
-            [ -z "${ONCE}" ] && say "WordPress is installed; running its background work."
-        elif [ -z "${waiting}" ]; then
+        if [ -f /var/www/html/wp-config.php ]; then
+            # is-installed exits 1 with no output when WordPress is not
+            # installed; with an error, it could not ask the database (down,
+            # starting, or wrong credentials): that is a failed run, not
+            # "not installed", so a scheduled run says Failed and alerts.
+            if out=$(${WP} core is-installed 2>&1); then
+                installed=1
+                [ -z "${ONCE}" ] && say "WordPress is installed; running its background work."
+            elif case "${out}" in *[Ee]rror*) true ;; *) false ;; esac; then
+                echo "${out}"
+                failed=1
+                say "Could not reach the database; trying again next round."
+                return 0
+            fi
+        fi
+        if [ -z "${installed}" ] && [ -z "${waiting}" ]; then
             waiting=1
             say "Waiting for WordPress to be installed."
         fi

@@ -11,7 +11,10 @@
 #   - blocked paths (wp-config.php, xmlrpc.php, PHP in uploads) answer 403
 #   - the worker runs WP-Cron and completes an Action Scheduler action, and
 #     treats a busy queue as a wait, not a failure
-#   - the dump part writes a complete, readable dump of the database
+#   - one worker round (--once, as Stackstead schedules it) exits 0, and
+#     exits 1 when the database is down
+#   - the dump part sites made with 1.0 still run writes a complete,
+#     readable dump of the database
 #
 # Usage (from the repository root):
 #   bash tests/smoke-test.sh
@@ -232,6 +235,24 @@ ${COMPOSE} exec -T mariadb-dump sh -c "gzip -dc '${DUMP}' | grep -q 'CREATE TABL
 ${COMPOSE} exec -T mariadb-dump sh -c "gzip -dc '${DUMP}' | tail -n 1 | grep -q -- '-- Dump completed'" || fail "The dump is incomplete"
 ${COMPOSE} exec -T mariadb-dump sh -c "ls -A /dumps | grep -q partial" && fail "A partial dump was left behind"
 pass "The dump part wrote a complete dump: ${DUMP}"
+
+info "Stopping the database: a worker round must fail, not pass quietly..."
+# Last, as the looping worker logs failures while the database is down.
+${COMPOSE} stop mariadb >/dev/null 2>&1
+if ${COMPOSE} exec -T worker stacksteadpress-worker --once >/dev/null 2>&1; then
+	fail "A worker round with the database down exited 0"
+fi
+${COMPOSE} start mariadb >/dev/null 2>&1
+BACK=""
+for i in $(seq 1 30); do
+	if ${COMPOSE} exec -T worker stacksteadpress-worker --once >/dev/null 2>&1; then
+		BACK=1
+		break
+	fi
+	sleep 2
+done
+[ -n "${BACK}" ] || fail "The worker round did not pass again once the database was back"
+pass "A worker round with the database down fails (exit 1), and passes once it is back"
 
 echo ""
 echo "=============================================="

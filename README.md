@@ -39,7 +39,7 @@ It is the successor of [DokployPress](https://github.com/Krafty-Sprouts-Media-LL
 Each release publishes the image as `:<version>` and `:latest`. To take one, deploy the deploy group `wordpress` with the new tag (**Deploy a tag**). To have every site follow releases by itself:
 
 - **Registry watching:** on the group `wordpress`, under **Deploy behaviour**, set the image repository to `ghcr.io/krafty-sprouts-media-llc/stacksteadpress` and watch `1.*`. Each new 1.x release then deploys by itself, with no downtime: a version that fails its health check never takes visitors.
-- **From CI:** make a deploy token (**Settings, API tokens**, kind **Deploy**) for the group `wordpress`, and call `POST /api/v1/deploy` with `{"tag": "1.0.1"}` (see Stackstead's *Deploy from CI*). The call waits for the deploy and fails if it fails.
+- **From CI:** make a deploy token (**Settings, API tokens**, kind **Deploy**) for the group `wordpress`, and call `POST /api/v1/deploy` with `{"tag": "1.1.0"}` (see Stackstead's *Deploy from CI*). The call waits for the deploy and fails if it fails.
 
 ## Settings
 

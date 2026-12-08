@@ -9,8 +9,8 @@
 # docker compose has no schedules, so here it loops with a short round.
 #
 # mariadb-dump left the Compose file in 1.1.0 (Stackstead dumps MariaDB
-# itself), but sites made with 1.0 still run it on the new image until they
-# remove it, so the test keeps checking it.
+# itself), but sites made with 1.0 still run it until they remove it, and
+# the image keeps its script, so the test keeps checking it.
 #
 # @package StacksteadPress
 # @since   1.0.0

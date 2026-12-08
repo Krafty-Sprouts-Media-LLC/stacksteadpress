@@ -1,14 +1,14 @@
 #!/bin/bash
 # =============================================================================
-# multisite-regression-test.sh
-# StacksteadPress — Multisite release regression checks
+# static-checks.sh
+# StacksteadPress — checks without Docker
 #
 # Checks, without Docker, that multisite and persistent constants stay
 # configurable from variables, that the site address cannot learn an internal
 # host, and that the Compose file keeps what Stackstead needs.
 #
 # Usage (from repo root):
-#   bash tests/multisite-regression-test.sh
+#   bash tests/static-checks.sh
 #
 # @package StacksteadPress
 # @since   1.0.0
