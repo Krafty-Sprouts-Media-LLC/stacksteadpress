@@ -89,7 +89,7 @@ services:
   # below, one copy at a time (two MariaDBs must never open the same data),
   # and Stackstead dumps it before copying its files.
   mariadb:
-    image: mariadb:11.8
+    image: mariadb:13.1
     command: ["mariadbd", "--innodb-buffer-pool-size=${DB_INNODB_BUFFER_POOL_SIZE:-256M}"]
     environment:
       MARIADB_AUTO_UPGRADE: "1"
