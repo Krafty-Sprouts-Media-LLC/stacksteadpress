@@ -6,6 +6,27 @@ StacksteadPress started from **DokployPress** 3.3.0 (formerly KSM WPDokploystack
 
 ---
 
+## [1.1.0] - 08/12/2026
+
+Stackstead now does what 1.0 worked around (stacksteadpress#1). Needs Stackstead **1.11.0** or later.
+
+### Changed
+- **MariaDB is a database Stackstead manages.** At import, choose **Managed database** for `mariadb`. Stackstead then:
+  - runs MariaDB 11.8 and backs it up every night as a dump;
+  - tests that the backups restore;
+  - gives `web` and `worker` their own database user.
+  Restores take the Stackstead way: a test copy, then **Apply**, with **Undo**. Kept **As an app**, `mariadb` still works, and Stackstead dumps it before copying its files.
+- **The `mariadb-dump` part is gone** from the Compose file. Stackstead backs MariaDB up itself. Its script stays in the image for sites made with 1.0, until they remove the part.
+- **The worker is a scheduled part.** It runs one round of WP-Cron and Action Scheduler every minute (`stacksteadpress-worker --once`), so each run shows in Stackstead's **Scheduled runs**, and a failed or missed run raises an alert. A round that cannot reach the database fails (exit 1) instead of passing quietly. Without `--once` it still loops, for `docker compose`. `WORKER_INTERVAL` only applies to that loop.
+- **MariaDB as an app has a plain command.** The `sh -c` entrypoint is gone: Stackstead fills in `${DB_INNODB_BUFFER_POOL_SIZE:-256M}` itself.
+
+### Moving a site made with 1.0
+See [docs/guide.md](docs/guide.md#update-a-site-made-with-10). In short:
+- **Now:** **Import a Compose file again** with this version, then deploy the group `wordpress` on `1.1.0`. The worker becomes scheduled, and `mariadb-dump` keeps running.
+- **Later:** once Stackstead has its **Make it a managed database** button (Stackstead #1567), convert `mariadb`, then delete `mariadb-dump`.
+
+---
+
 ## [1.0.1] - 06/12/2026
 
 ### Added

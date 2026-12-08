@@ -3,7 +3,8 @@
 What the [README](../README.md) leaves out: moving a site in, restoring the database, reaching the database, and multisite.
 
 - [Move a DokployPress site to StacksteadPress](#move-a-dokploypress-site-to-stacksteadpress)
-- [Restore the database from a dump](#restore-the-database-from-a-dump)
+- [Update a site made with 1.0](#update-a-site-made-with-10)
+- [Restore the database](#restore-the-database)
 - [Reach the database](#reach-the-database)
 - [Multisite](#multisite)
 - [How caching works](#how-caching-works)
@@ -31,7 +32,7 @@ The site's files and its database come across; the new site is checked on its te
    ```bash
    cd /var/www/html
    tar -xzf site-files.tar.gz
-   gzip -dc site.sql.gz | mariadb -h mariadb -u wordpress -p"$WORDPRESS_DB_PASSWORD" wordpress
+   gzip -dc site.sql.gz | mariadb -h "$WORDPRESS_DB_HOST" -u "$WORDPRESS_DB_USER" -p"$WORDPRESS_DB_PASSWORD" "$WORDPRESS_DB_NAME"
    rm site-files.tar.gz site.sql.gz
    wp search-replace 'https://old-domain.example' "$PUBLIC_URL" --all-tables --precise
    wp cache flush
@@ -46,11 +47,29 @@ Stackstead's own **Move from Dokploy** (in its docs) can copy a Dokploy Compose 
 
 ---
 
-## Restore the database from a dump
+## Update a site made with 1.0
 
-Stackstead backs up `mariadb`'s data folder while MariaDB runs, and a folder copied mid-write may not restore. The dump that `mariadb-dump` writes each night is consistent: restore from it.
+1.1.0 runs the worker as a scheduled part and lets Stackstead run MariaDB as a managed database. A site made with 1.0 takes it in two steps; the first is safe at any time.
 
-1. **Get the dump back.** In Stackstead, open the app, then **Backups**, choose the moment, tick the part `mariadb-dump`, and choose **Restore into a test copy**. Check it, then **Apply**. The dumps from that night are back in the `mariadb-dumps` volume. (To use one of the newest three, which are already in the volume, skip this step.)
+1. **Take 1.1.0's file.** On the app, **More**, **Import a Compose file again**, and paste the new [`stackstead/compose.yml`](../stackstead/compose.yml). It stages the differences: `worker` becomes a part scheduled every minute that runs one round (`--once`), and `mariadb` gets its plain command. It says `mariadb-dump` is no longer in the file and keeps it: leave it for now, it is still your database's nightly dump. `mariadb`'s command changes too, so it restarts once when deployed: the site is down for up to a minute or two, so do this at a quiet time. Its memory setting stays as it was (`DB_INNODB_BUFFER_POOL_SIZE`, default `256M`). Review the staged changes and **Deploy**, with the deploy group `wordpress` on `1.1.0`. Then open `worker`, **Scheduled runs**: a run every minute, each ending **Succeeded**.
+2. **Make `mariadb` a managed database**, once Stackstead has its button for it ([Stackstead #1567](https://github.com/Krafty-Sprouts-Media-LLC/Stackstead/issues/1567); until then, keep the site as it is after step 1). On `mariadb`, **Make it a managed database**: Stackstead copies the data into a new managed MariaDB with the site stopped for a few minutes, checks it, switches `web` and `worker` to it with their own user, and keeps the old part stopped with its data. Then delete the `mariadb-dump` part: Stackstead backs the managed database up itself.
+
+---
+
+## Restore the database
+
+**A managed `mariadb`** (sites made with 1.1.0, or moved as above) restores the Stackstead way:
+
+1. Open `mariadb`, then **Backups**. Choose **Restore** on the moment you want, and **Restore into a test copy**.
+2. When it is **Ready to look at**, read its **Checks**: the database restored, with each table's rows. Open the copy's address to see the site on that data.
+3. Choose **Apply**. An undo point is taken first, and **Undo** puts the database back for 7 days.
+4. **Clear the caches** in the `web` terminal: `wp cache flush` and `wp millicache clear`.
+
+The site's files restore the same way: **Backups** on `web`, volume `wordpress`.
+
+**A site still on 1.0's `mariadb-dump` part** restores from its nightly dumps:
+
+1. **Get the dump back.** Open the app, then **Backups**, choose the moment, tick the part `mariadb-dump`, and choose **Restore into a test copy**. Check it, then **Apply**. The dumps from that night are back in the `mariadb-dumps` volume. (To use one of the newest three, which are already in the volume, skip this step.)
 2. **Load it**, in the app's **Terminal**, part `mariadb-dump`:
 
    ```bash
@@ -60,9 +79,7 @@ Stackstead backs up `mariadb`'s data folder while MariaDB runs, and a folder cop
    ```
 
    The dump holds each table's `DROP TABLE` and `CREATE TABLE`, so its tables replace the current ones. A table added since that night stays.
-3. **Clear the caches** in the `web` terminal: `wp cache flush` and `wp millicache clear`.
-
-The site's files restore the usual Stackstead way: **Backups** on `web`, volume `wordpress`.
+3. **Clear the caches**, as above.
 
 ---
 
@@ -70,17 +87,15 @@ The site's files restore the usual Stackstead way: **Backups** on `web`, volume 
 
 DokployPress had phpMyAdmin. On Stackstead:
 
-- **A quick question:** the app's **Terminal**, part `mariadb-dump` (or `web`):
+- **Change a few rows, a managed `mariadb`:** owners use **Look inside**, **Allow changes for 15 minutes** on `mariadb`. Stackstead takes a backup first and tries each change before it runs it.
+- **A quick question from the terminal:** the app's **Terminal**, part `web`:
 
   ```bash
-  mariadb -h mariadb -u wordpress -p"$WORDPRESS_DB_PASSWORD" wordpress
+  mariadb -h "$WORDPRESS_DB_HOST" -u "$WORDPRESS_DB_USER" -p"$WORDPRESS_DB_PASSWORD" "$WORDPRESS_DB_NAME"
   ```
 
   Every line typed in a Stackstead terminal is recorded in Activity, and commands that cannot be undone are held until you confirm them.
-- **As root:** from the `mariadb` part's terminal, `mariadb -u root -p"$MARIADB_ROOT_PASSWORD"`.
-- **phpMyAdmin, if you want it:** add it as a part from the image `phpmyadmin:5` with `PMA_HOST=mariadb`, give it a domain, and remove it when done: it is a login page to the whole database on the internet.
-
-`stackstead db connect` opens tunnels to databases Stackstead manages (PostgreSQL, Redis), not to MariaDB run as an app.
+- **phpMyAdmin, if you want it:** add it as a part from the image `phpmyadmin:5` with `PMA_HOST` set to the database's host, give it a domain, and remove it when done: it is a login page to the whole database on the internet.
 
 ---
 

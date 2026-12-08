@@ -6,16 +6,19 @@
 # deploy. See the README for the steps.
 #
 # Written for Stackstead's import:
-#   - DB_PASSWORD and DB_ROOT_PASSWORD are made for you on import (random,
-#     stored as secrets), and one DB_PASSWORD is used by MariaDB and WordPress.
-#   - Commands hold no ${...} and no doubled dollar: Stackstead runs
-#     commands as written.
-#     The only ${...} in a command, MariaDB's, is read by its shell at start.
+#   - Choose Managed database for mariadb and redis at import (README).
+#     Stackstead then runs MariaDB, backs it up and checks the backups, and
+#     gives web and worker their own database user: the WORDPRESS_DB_*
+#     variables below are dropped and the link fills them in. Kept as an app,
+#     mariadb uses them and DB_PASSWORD / DB_ROOT_PASSWORD, made for you on
+#     import (random, stored as secrets).
+#   - A ${...} in a command is filled in by Stackstead at each deploy, as
+#     Compose does; no doubled dollar.
 #   - Settings with a default (PHP limits and the like) are not listed: set
 #     one in the part's Variables only to change it (see the README).
 #
 # @package StacksteadPress
-# @since   1.0.0
+# @since   1.0.0 (managed MariaDB and the scheduled worker since 1.1.0)
 # =============================================================================
 
 name: stacksteadpress
@@ -52,10 +55,11 @@ services:
     x-stackstead:
       deploy-group: wordpress
 
-  # WP-Cron and Action Scheduler, every minute, from WP-CLI.
+  # WP-Cron and Action Scheduler, every minute, from WP-CLI. A scheduled
+  # part: each run is one round that exits, shown in Scheduled runs.
   worker:
     image: ghcr.io/krafty-sprouts-media-llc/stacksteadpress:1.0.1
-    command: ["stacksteadpress-worker"]
+    command: ["stacksteadpress-worker", "--once"]
     environment:
       WORDPRESS_DB_HOST: mariadb
       WORDPRESS_DB_USER: wordpress
@@ -77,12 +81,16 @@ services:
     x-stackstead:
       deploy-group: wordpress
       one-copy-at-a-time: true
+      schedule: "* * * * *"
 
-  # MariaDB runs as an app part: Stackstead manages PostgreSQL and Redis only.
-  # One copy at a time: two MariaDBs must never open the same data.
+  # The database. At import, choose Managed database for it (README):
+  # Stackstead runs MariaDB 11.8, backs it up as a dump every night and
+  # tests that the backups restore. Kept as an app, it runs as written
+  # below, one copy at a time (two MariaDBs must never open the same data),
+  # and Stackstead dumps it before copying its files.
   mariadb:
     image: mariadb:11.8
-    entrypoint: ["sh", "-c", "exec docker-entrypoint.sh mariadbd --innodb-buffer-pool-size=${DB_INNODB_BUFFER_POOL_SIZE:-256M}"]
+    command: ["mariadbd", "--innodb-buffer-pool-size=${DB_INNODB_BUFFER_POOL_SIZE:-256M}"]
     environment:
       MARIADB_AUTO_UPGRADE: "1"
       MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
@@ -105,31 +113,6 @@ services:
     x-stackstead:
       one-copy-at-a-time: true
 
-  # A nightly dump of the database into its own volume, which Stackstead
-  # backs up. This is the backup to restore MariaDB from.
-  mariadb-dump:
-    image: ghcr.io/krafty-sprouts-media-llc/stacksteadpress:1.0.1
-    command: ["stacksteadpress-db-dump"]
-    environment:
-      WORDPRESS_DB_HOST: mariadb
-      WORDPRESS_DB_USER: wordpress
-      WORDPRESS_DB_NAME: wordpress
-      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD}
-    volumes:
-      - mariadb-dumps:/dumps
-    depends_on:
-      mariadb:
-        condition: service_healthy
-    healthcheck:
-      disable: true
-    deploy:
-      resources:
-        limits:
-          memory: 256m
-    x-stackstead:
-      deploy-group: wordpress
-      one-copy-at-a-time: true
-
   # The object cache and MilliCache's page cache. At import, choose Managed
   # database for it (README): Stackstead then runs it and gives WordPress
   # REDIS_URL. Run as an app, it uses the settings below and no password.
@@ -149,4 +132,3 @@ services:
 volumes:
   wordpress: {}
   mariadb: {}
-  mariadb-dumps: {}

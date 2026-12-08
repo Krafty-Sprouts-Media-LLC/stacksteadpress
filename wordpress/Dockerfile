@@ -9,7 +9,7 @@
 # The same image runs three parts, each with its own command:
 #   web           frankenphp (the default command): serves the site
 #   worker        stacksteadpress-worker: WP-Cron and Action Scheduler
-#   mariadb-dump  stacksteadpress-db-dump: a nightly dump of the database
+#   mariadb-dump  stacksteadpress-db-dump: the nightly dump part of sites made with 1.0
 #
 # Everything runs as www-data (uid 33, as in the official WordPress image), so
 # no PHP request ever runs as root.

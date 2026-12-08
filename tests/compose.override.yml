@@ -5,6 +5,13 @@
 # Builds the image from ./wordpress instead of pulling it, so the smoke test
 # checks this checkout, and publishes the web part on TEST_HTTP_PORT.
 #
+# On Stackstead the worker is a scheduled part that runs one round a minute;
+# docker compose has no schedules, so here it loops with a short round.
+#
+# mariadb-dump left the Compose file in 1.1.0 (Stackstead dumps MariaDB
+# itself), but sites made with 1.0 still run it until they remove it, and
+# the image keeps its script, so the test keeps checking it.
+#
 # @package StacksteadPress
 # @since   1.0.0
 # =============================================================================
@@ -19,9 +26,24 @@ services:
   worker:
     image: stacksteadpress:test
     pull_policy: never
+    command: ["stacksteadpress-worker"]
     environment:
       # A short round, so the test does not wait a minute each time.
       WORKER_INTERVAL: "5"
   mariadb-dump:
     image: stacksteadpress:test
     pull_policy: never
+    command: ["stacksteadpress-db-dump"]
+    environment:
+      WORDPRESS_DB_HOST: mariadb
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - mariadb-dumps:/dumps
+    depends_on:
+      mariadb:
+        condition: service_healthy
+
+volumes:
+  mariadb-dumps: {}
