@@ -27,7 +27,7 @@ services:
   # The site: WordPress on FrankenPHP, plain HTTP on 8080. Its domain and
   # HTTPS are Stackstead's (Domains, on this part).
   web:
-    image: ghcr.io/krafty-sprouts-media-llc/stacksteadpress:1.0.1
+    image: ghcr.io/krafty-sprouts-media-llc/stacksteadpress:1.1.0
     ports:
       - "8080"
     environment:
@@ -58,7 +58,7 @@ services:
   # WP-Cron and Action Scheduler, every minute, from WP-CLI. A scheduled
   # part: each run is one round that exits, shown in Scheduled runs.
   worker:
-    image: ghcr.io/krafty-sprouts-media-llc/stacksteadpress:1.0.1
+    image: ghcr.io/krafty-sprouts-media-llc/stacksteadpress:1.1.0
     command: ["stacksteadpress-worker", "--once"]
     environment:
       WORDPRESS_DB_HOST: mariadb
