@@ -16,8 +16,7 @@
 # =============================================================================
 
 if [ -z "${WORDPRESS_DB_HOST:-}" ] && [ -n "${MYSQL_HOST:-}" ]; then
-    # A host with ":port" is not what mysqli_connect() or mariadb-dump take,
-    # so the port is added only when it is not the usual one.
+    # The port only when it is not the usual one, as WordPress writes it.
     if [ -z "${MYSQL_PORT:-}" ] || [ "${MYSQL_PORT}" = "3306" ]; then
         WORDPRESS_DB_HOST="${MYSQL_HOST}"
     else

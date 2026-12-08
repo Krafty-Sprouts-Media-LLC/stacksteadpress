@@ -70,6 +70,14 @@ RUN mkdir -p /var/www/html /dumps /data/caddy /config/caddy \
 # www-data's home (/var/www) is not writable; WP-CLI keeps its cache here.
 ENV WP_CLI_CACHE_DIR=/tmp/wp-cli-cache
 
+# ImageMagick holds a photo uncompressed while WordPress makes its sizes:
+# about 190 MB for a 24-megapixel one. Above these it works on disk instead,
+# slower but bounded, so two large uploads at once fit in web's 512 MB
+# (measured, 1.1.2). Set them on the part to change them.
+ENV MAGICK_MEMORY_LIMIT=96MiB \
+    MAGICK_MAP_LIMIT=192MiB \
+    MAGICK_THREAD_LIMIT=1
+
 USER www-data
 WORKDIR /var/www/html
 EXPOSE 8080
