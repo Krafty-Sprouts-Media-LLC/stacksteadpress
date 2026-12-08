@@ -1,0 +1,29 @@
+#!/bin/sh
+# =============================================================================
+# stacksteadpress-db-env
+# StacksteadPress — the database names WordPress reads, from a managed database
+#
+# A MariaDB that Stackstead manages gives each linked part MYSQL_HOST,
+# MYSQL_PORT, MYSQL_USER, MYSQL_PASSWORD and MYSQL_DATABASE, with the part's
+# own user. WordPress reads WORDPRESS_DB_*. When WORDPRESS_DB_HOST is not set
+# and MYSQL_HOST is, they are filled from MYSQL_*. A MariaDB run as a plain
+# part sets WORDPRESS_DB_* itself, and nothing changes.
+#
+# Sourced by the entrypoint (every part) and by the wp wrapper (the Terminal).
+#
+# @package StacksteadPress
+# @since   1.1.2
+# =============================================================================
+
+if [ -z "${WORDPRESS_DB_HOST:-}" ] && [ -n "${MYSQL_HOST:-}" ]; then
+    # The port only when it is not the usual one, as WordPress writes it.
+    if [ -z "${MYSQL_PORT:-}" ] || [ "${MYSQL_PORT}" = "3306" ]; then
+        WORDPRESS_DB_HOST="${MYSQL_HOST}"
+    else
+        WORDPRESS_DB_HOST="${MYSQL_HOST}:${MYSQL_PORT}"
+    fi
+    WORDPRESS_DB_USER="${MYSQL_USER:-}"
+    WORDPRESS_DB_PASSWORD="${MYSQL_PASSWORD:-}"
+    WORDPRESS_DB_NAME="${MYSQL_DATABASE:-}"
+    export WORDPRESS_DB_HOST WORDPRESS_DB_USER WORDPRESS_DB_PASSWORD WORDPRESS_DB_NAME
+fi

@@ -30,8 +30,11 @@
 
 set -u
 
+# A database Stackstead manages gives MYSQL_*; WordPress reads WORDPRESS_DB_*.
+. /usr/local/lib/stacksteadpress/stacksteadpress-db-env
+
 INTERVAL="${WORKER_INTERVAL:-60}"
-WP="php -d memory_limit=${PHP_MEMORY_LIMIT:-384M} /usr/local/bin/wp --path=/var/www/html"
+WP="php -d memory_limit=${PHP_MEMORY_LIMIT:-256M} /usr/local/lib/wp-cli.phar --path=/var/www/html"
 export WP_CLI_CACHE_DIR=/tmp/wp-cli-cache
 
 now() { date -u '+%Y-%m-%d %H:%M:%S'; }

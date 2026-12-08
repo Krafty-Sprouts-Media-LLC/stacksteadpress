@@ -1,0 +1,14 @@
+#!/bin/sh
+# =============================================================================
+# wp
+# StacksteadPress — WP-CLI, with the database names of a managed database
+#
+# The Terminal runs wp without the entrypoint, so the names a managed
+# MariaDB gives (MYSQL_*) are turned into the ones WordPress reads here too.
+#
+# @package StacksteadPress
+# @since   1.1.2
+# =============================================================================
+
+. /usr/local/lib/stacksteadpress/stacksteadpress-db-env
+exec php /usr/local/lib/wp-cli.phar "$@"

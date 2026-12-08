@@ -31,7 +31,7 @@ Nothing is built on your server. GitHub builds the image at each release and pub
 
    **Its name** is your name for the site (for example `My Site`): each site is its own app, so four sites are four apps from the same repository, each with these four parts. Pick the server, then add it.
 3. **The first deploy.** Adding the app deploys it; if you added it without deploying, choose **Deploy**. When `web` shows **Running**, open its temporary address and finish WordPress's setup screen. Visit the home page once while signed out: that turns the cache plugins on.
-4. **Redis as a cache.** Open `redis`, **Settings**, and choose **Persistence: None**, **When memory is full: allkeys-lru**, and a memory limit of **512 MB**: it is a cache, so it starts empty after a restart and drops the least-used entries when full. Stackstead says on each setting whether it applies at once or at the next restart; for the second, restart `redis` (nothing is lost: it is a cache).
+4. **Redis as a cache.** Open `redis`, **Settings**, and choose **Persistence: None**, **When memory is full: allkeys-lru**, and a memory limit of **128 MB**: it is a cache, so it starts empty after a restart and drops the least-used entries when full. Stackstead says on each setting whether it applies at once or at the next restart; for the second, restart `redis` (nothing is lost: it is a cache).
 5. **Uploads.** Stackstead's proxy takes uploads of up to 100 MB. The stack allows 256 MB. On the `web` part, under **Domains**, set **Largest upload** to 256 MB, or to whatever you give `PHP_UPLOAD_MAX_FILESIZE`.
 6. **Your domain.** On `web`, add the domain under **Domains** and point its DNS where Stackstead says. HTTPS starts once the name points at the server. WordPress takes the new address from Stackstead (`PUBLIC_URL`) at the next start.
 7. **Backups.** With a backup storage added in Stackstead (**Backups, Storage**), every part backs up by itself each night at 03:00 UTC: the site's files (`web`), the database (`mariadb`, as a dump) and each part's settings. Check that **Coverage** shows the app **Covered**. To restore, open the part's **Backups** and choose **Restore into a test copy**: see [docs/guide.md](docs/guide.md#restore-the-database).
@@ -50,12 +50,13 @@ Change a setting in the part's **Variables** in Stackstead (or the environment's
 | Variable | Default | What it does |
 |---|---|---|
 | `PHP_UPLOAD_MAX_FILESIZE`, `PHP_POST_MAX_SIZE` | `256M` | Largest upload. Move both together, and the proxy's **Largest upload** with them. |
-| `PHP_MEMORY_LIMIT` | `384M` | PHP memory per request. Keep it above the upload size. |
+| `PHP_MEMORY_LIMIT` | `256M` | The most memory one PHP request may use. A typical page uses far less (40 to 80 MB). Uploads are written to disk, so it need not be above the upload size. Raise it to `384M` only for a plugin that asks, and raise `web`'s memory limit with it. |
 | `PHP_MAX_EXECUTION_TIME`, `PHP_MAX_INPUT_TIME` | `300` | Seconds a request may run. There is no second web server limit to match any more. |
 | `PHP_MAX_INPUT_VARS` | `3000` | Form fields per request. |
-| `PHP_THREADS` | `6` | PHP requests that run at once (DokployPress: `PHP_FPM_MAX_CHILDREN`). With more, raise the part's memory limit too: about 80 MB each, plus room. |
+| `PHP_THREADS` | `6` | PHP requests that run at once (DokployPress: `PHP_FPM_MAX_CHILDREN`). With more, raise the part's memory limit too: a typical request uses about 80 MB, plus room. |
+| `MAGICK_MEMORY_LIMIT`, `MAGICK_MAP_LIMIT`, `MAGICK_THREAD_LIMIT` (on `web`) | `96MiB`, `192MiB`, `1` | How much memory ImageMagick may use while WordPress makes an image's sizes; above it, it works on disk. A 24-megapixel photo needs about 190 MB in memory, so without these two large uploads at once could stop `web`. Raise them with `web`'s memory limit. |
 | `PHP_OPCACHE_MEMORY`, `PHP_OPCACHE_MAX_FILES`, `PHP_OPCACHE_VALIDATE` | `128`, `4000`, `1` | OPcache. Leave validate at `1` so plugin updates show without a restart. |
-| `DB_INNODB_BUFFER_POOL_SIZE` (on `mariadb` kept as an app) | `256M` | How much data MariaDB keeps in memory. Sites with 13,000 posts or more: `768M` to `1G`, with `mariadb`'s memory limit at 1.5 GB or more. A managed `mariadb` sets it to half its memory limit: raise the limit on its **Settings** instead. |
+| `DB_INNODB_BUFFER_POOL_SIZE` (on `mariadb` kept as an app) | `96M` | How much data MariaDB keeps in memory. Sites with 13,000 posts or more, or a shop: `256M` to `512M`, with `mariadb`'s memory limit at 768 MB or more. A managed `mariadb` sets it to half its memory limit: raise the limit on its **Settings** instead. |
 | `ACTION_SCHEDULER_RUNNER` (on `worker`) | `enabled` | `disabled` turns the queue runner off; WP-Cron still runs. |
 | `WORDPRESS_ALLOW_XMLRPC` (on `web`) | `false` | `xmlrpc.php` answers 403, as password guessing often goes through it. Set `true` for Jetpack (WordPress.com reaches the site through it) or the WordPress mobile app's older features. |
 | `WORDPRESS_DISALLOW_FILE_EDIT` | `true` | Keeps WP Admin's plugin and theme code editors off. `false` brings them back. |
@@ -63,7 +64,7 @@ Change a setting in the part's **Variables** in Stackstead (or the environment's
 | `WORDPRESS_CONFIG_EXTRA_PERSISTENT` | none | PHP written into `wp-config.php` at each start, for plugin constants, for example `define('MY_KEY', 'value');`. |
 | `WP_MULTISITE_MODE`, `WORDPRESS_MULTISITE_CONFIG` | `disabled` | Multisite: see [docs/guide.md](docs/guide.md#multisite). |
 
-Memory and CPU limits are part settings, under **Resources & copies**: `web` 2 GB, `mariadb` 1.5 GB, `worker` 512 MB. Each limit is a ceiling: a part that reaches it restarts, and the server and the other sites keep running.
+Memory and CPU limits are part settings, under **Resources & copies**: `web` 512 MB, `mariadb` 384 MB, `worker` 256 MB, `redis` 128 MB, about 1.25 GB a site. They were measured (1.1.2): a site with 200 posts uses about 300 MB in all, `web` 110 to 180 MB under load, and ran at these limits under 1,200 cached pages and 20 uncached searches at once with nothing stopped. A shop (WooCommerce) or a busy site: `web` 768 MB to 1 GB and `mariadb` 768 MB. Each limit is a ceiling: a part that reaches it restarts, and the server and the other sites keep running.
 
 Any other variable you add reaches WordPress through `getenv()`, for a theme or plugin licence key.
 

@@ -69,6 +69,13 @@ function stacksteadpress_cache_bootstrap_run() {
 
 	$ran = true;
 
+	// Not before WordPress is set up and its database answers: on the setup
+	// screens, or with no database, active_plugins is not a list and
+	// activate_plugin() ends the request with a fatal error (1.1.2).
+	if ( defined( 'WP_SETUP_CONFIG' ) || wp_installing() || ! is_array( get_option( 'active_plugins', array() ) ) || ! is_blog_installed() ) {
+		return;
+	}
+
 	if ( stacksteadpress_cache_bootstrap_is_network_setup_pending() ) {
 		return;
 	}

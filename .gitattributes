@@ -6,3 +6,4 @@
 wordpress/stacksteadpress-* text eol=lf
 wordpress/Caddyfile text eol=lf
 *.yml text eol=lf
+wordpress/wp text eol=lf

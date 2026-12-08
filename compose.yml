@@ -52,7 +52,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 2g
+          memory: 512m
     x-stackstead:
       deploy-group: wordpress
 
@@ -78,7 +78,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 512m
+          memory: 256m
     x-stackstead:
       deploy-group: wordpress
       one-copy-at-a-time: true
@@ -91,7 +91,7 @@ services:
   # and Stackstead dumps it before copying its files.
   mariadb:
     image: mariadb:11.8
-    command: ["mariadbd", "--innodb-buffer-pool-size=${DB_INNODB_BUFFER_POOL_SIZE:-256M}"]
+    command: ["mariadbd", "--innodb-buffer-pool-size=${DB_INNODB_BUFFER_POOL_SIZE:-96M}"]
     environment:
       MARIADB_AUTO_UPGRADE: "1"
       MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
@@ -110,7 +110,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 1536m
+          memory: 384m
     x-stackstead:
       one-copy-at-a-time: true
 
@@ -119,7 +119,7 @@ services:
   # REDIS_URL. Run as an app, it uses the settings below and no password.
   redis:
     image: redis:8-alpine
-    command: ["redis-server", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
+    command: ["redis-server", "--maxmemory", "96mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 30s
@@ -128,7 +128,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 768m
+          memory: 128m
 
 volumes:
   wordpress: {}

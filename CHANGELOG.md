@@ -6,6 +6,15 @@ StacksteadPress started from **DokployPress** 3.3.0 (formerly KSM WPDokploystack
 
 ---
 
+## [1.1.2] - 08/12/2026
+
+### Fixed
+- **A site added with Add app reaches its managed MariaDB.** Stackstead gives the linked parts `MYSQL_HOST`, `MYSQL_USER`, `MYSQL_PASSWORD` and `MYSQL_DATABASE`, but not WordPress's own `WORDPRESS_DB_*` for an image not named `wordpress` (Stackstead#1618), so the site showed "Error establishing a database connection". When `WORDPRESS_DB_HOST` is not set, the image now takes them from `MYSQL_*`: in every part, and in `wp` in the Terminal. A MariaDB run as a plain part sets `WORDPRESS_DB_*` itself, and nothing changes.
+- **Memory limits measured, not inherited.** The old ones came from DokployPress: `web` 2 GB, `mariadb` 1.5 GB, `redis` 768 MB, `worker` 512 MB, about 4.8 GB a site. A site with 200 posts uses about 300 MB in all (`web` 110 to 180 MB under load). The new limits are `web` 512 MB, `mariadb` 384 MB (buffer pool 96M), `redis` 128 MB (maxmemory 96mb), `worker` 256 MB, about 1.25 GB a site. They ran under the same load (1,200 cached pages and 20 uncached searches at once) with nothing stopped and no slower. `PHP_MEMORY_LIMIT` defaults to `256M` (was `384M`), so two heavy requests at once still fit in `web`. Sites already made keep their limits until you change them under **Resources & copies**; a shop or a busy site: `web` 768 MB to 1 GB and `mariadb` 768 MB.
+- **ImageMagick's memory is capped** (`MAGICK_MEMORY_LIMIT=96MiB`, `MAGICK_MAP_LIMIT=192MiB`, `MAGICK_THREAD_LIMIT=1`): above it, it works on disk. Measured: two 24-megapixel photos imported at once in a 512 MB `web` stopped one of them; with the caps both imported in 14 seconds, under search traffic, with nothing stopped.
+- **A database on another port** (`WORDPRESS_DB_HOST` as `host:port`) is reached by the start-up check and the dump, which took the whole value as a host name.
+- **The cache plugins are turned on only once WordPress is set up and its database answers.** Before, a first visit with no database, or the setup screens, ended in a fatal error (`in_array()`).
+
 ## [1.1.1] - 08/12/2026
 
 ### Changed
