@@ -3,7 +3,7 @@
 # smoke-test.sh
 # StacksteadPress — integration smoke test
 #
-# Runs stackstead/compose.yml (the file imported into Stackstead) with the
+# Runs compose.yml (the file imported into Stackstead) with the
 # image built from this checkout, installs WordPress, and checks:
 #   - the web part is healthy, runs as www-data, and answers on HTTP
 #   - the cache plugins are in place and active, wp redis / millicache work
@@ -27,7 +27,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-COMPOSE="docker compose -p stacksteadpress-smoke -f ${ROOT_DIR}/stackstead/compose.yml -f ${ROOT_DIR}/tests/compose.override.yml --env-file ${ROOT_DIR}/tests/smoke-test.env"
+COMPOSE="docker compose -p stacksteadpress-smoke -f ${ROOT_DIR}/compose.yml -f ${ROOT_DIR}/tests/compose.override.yml --env-file ${ROOT_DIR}/tests/smoke-test.env"
 KEEP_STACK=false
 TEST_HTTP_PORT="${TEST_HTTP_PORT:-18080}"
 BASE_URL="http://127.0.0.1:${TEST_HTTP_PORT}"

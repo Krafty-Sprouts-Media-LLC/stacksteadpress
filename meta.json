@@ -2,7 +2,7 @@
   {
     "id": "stacksteadpress",
     "name": "StacksteadPress",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "description": "WordPress for Stackstead, by Krafty Sprouts Media: WordPress on FrankenPHP, MariaDB managed by Stackstead, Redis object cache and MilliCache full-page cache, and a background worker for WP-Cron and Action Scheduler.",
     "links": {
       "github": "https://github.com/Krafty-Sprouts-Media-LLC/stacksteadpress",

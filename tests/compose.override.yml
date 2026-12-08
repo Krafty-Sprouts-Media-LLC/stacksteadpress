@@ -1,6 +1,6 @@
 # =============================================================================
 # compose.override.yml
-# StacksteadPress — test overrides for stackstead/compose.yml
+# StacksteadPress — test overrides for compose.yml
 #
 # Builds the image from ./wordpress instead of pulling it, so the smoke test
 # checks this checkout, and publishes the web part on TEST_HTTP_PORT.

@@ -5,7 +5,7 @@
 # On a pull request: the smoke test only.
 # On main: the smoke test, then the image is built for amd64 and arm64 and
 # pushed to GHCR as :latest and :<version> (meta.json), and the image tags in
-# stackstead/compose.yml are moved to that version. No image is published
+# compose.yml are moved to that version. No image is published
 # unless the smoke test passed.
 #
 # @package StacksteadPress
@@ -19,7 +19,7 @@ on:
     branches: [main]
     paths:
       - 'wordpress/**'
-      - 'stackstead/**'
+      - 'compose.yml'
       - 'tests/**'
       - 'meta.json'
       - '.github/workflows/build-images.yml'
@@ -86,10 +86,10 @@ jobs:
 
       - name: Move the Compose file to this version
         run: |
-          sed -i -E "s#(ghcr\.io/krafty-sprouts-media-llc/stacksteadpress):[0-9]+\.[0-9]+\.[0-9]+#\1:${{ steps.version.outputs.version }}#g" stackstead/compose.yml
-          grep "ghcr.io/krafty-sprouts-media-llc/stacksteadpress" stackstead/compose.yml
+          sed -i -E "s#(ghcr\.io/krafty-sprouts-media-llc/stacksteadpress):[0-9]+\.[0-9]+\.[0-9]+#\1:${{ steps.version.outputs.version }}#g" compose.yml
+          grep "ghcr.io/krafty-sprouts-media-llc/stacksteadpress" compose.yml
 
       - uses: stefanzweifel/git-auto-commit-action@v5
         with:
           commit_message: "chore: Compose file image tags to ${{ steps.version.outputs.version }} [skip ci]"
-          file_pattern: stackstead/compose.yml
+          file_pattern: compose.yml

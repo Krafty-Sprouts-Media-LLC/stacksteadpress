@@ -1,12 +1,13 @@
 # =============================================================================
-# StacksteadPress — the Compose file to import into Stackstead
+# StacksteadPress — the Compose file Stackstead reads
 #
-# Paste this whole file into Import Compose file, in an empty environment.
-# Every part becomes a Stackstead part, staged; nothing runs until the first
-# deploy. See the README for the steps.
+# Add app, GitHub, this repository: Stackstead reads this file, at the top of
+# the repository, and makes each service a part. Nothing is built: web and
+# worker run the image GitHub publishes. See the README for the steps.
+# (Import Compose file on an app reads it too, pasted as it is.)
 #
-# Written for Stackstead's import:
-#   - Choose Managed database for mariadb and redis at import (README).
+# Written for Stackstead:
+#   - mariadb and redis become databases Stackstead manages (README).
 #     Stackstead then runs MariaDB, backs it up and checks the backups, and
 #     gives web and worker their own database user: the WORDPRESS_DB_*
 #     variables below are dropped and the link fills them in. Kept as an app,

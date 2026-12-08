@@ -2,7 +2,7 @@
 
 **WordPress for [Stackstead](https://github.com/Krafty-Sprouts-Media-LLC/Stackstead), by Krafty Sprouts Media.**
 
-A ready WordPress stack you import into a Stackstead workspace: WordPress on FrankenPHP, MariaDB, Redis for the object cache and MilliCache's full-page cache, and a worker for WP-Cron and plugin queues. One import, one deploy, and the site is cached and backed up.
+A ready WordPress stack you add to a Stackstead workspace: WordPress on FrankenPHP, MariaDB, Redis for the object cache and MilliCache's full-page cache, and a worker for WP-Cron and plugin queues. Add it, deploy it, and the site is cached and backed up.
 
 It is the successor of [DokployPress](https://github.com/Krafty-Sprouts-Media-LLC/DokployPress), changed to run the Stackstead way. What changed, and why, is in [CHANGELOG.md](CHANGELOG.md) under 1.0.0.
 
@@ -12,8 +12,8 @@ It is the successor of [DokployPress](https://github.com/Krafty-Sprouts-Media-LL
 |---|---|
 | `web` | WordPress on FrankenPHP: PHP 8.4 inside Caddy, one process, plain HTTP on 8080. Stackstead's proxy gives it its domain, HTTPS, compression and security headers. |
 | `worker` | Runs WP-Cron and the Action Scheduler queue (WooCommerce, Writura and others) every minute, from WP-CLI, with no web time limit. A scheduled part: each run shows in **Scheduled runs** with how it ended, and a failed or missed run raises an alert. |
-| `mariadb` | The database, MariaDB 11.8, run by Stackstead as a managed database (step 3 below): backed up every night as a dump, the backups tested by restoring them, and each app given its own database user. |
-| `redis` | The object cache and the page cache. Best run as a Redis managed by Stackstead (step 3 below). |
+| `mariadb` | The database, MariaDB 11.8, run by Stackstead as a managed database (step 2 below): backed up every night as a dump, the backups tested by restoring them, and each app given its own database user. |
+| `redis` | The object cache and the page cache. A Redis managed by Stackstead (steps 2 and 3 below). |
 
 `web` and `worker` run the same image, `ghcr.io/krafty-sprouts-media-llc/stacksteadpress`, and deploy together as the deploy group `wordpress`. Everything in it runs as `www-data`, never as root.
 
@@ -21,16 +21,18 @@ It is the successor of [DokployPress](https://github.com/Krafty-Sprouts-Media-LL
 
 **Before you start:** a Stackstead control server **1.11.0 or later** with at least one server online, and the **owner** or **admin** role in the workspace (making a managed database needs it).
 
-1. **The image.** The image is in GitHub's registry under the Krafty Sprouts Media organization. If its package is not public, add a registry login for `ghcr.io` in Stackstead under **Settings, Integrations**, with a GitHub token that has `read:packages`.
-2. **An app and its environment.** In Stackstead, choose **New project**, name it after the site (for example `My Site`), keep the environment `production`, and pick its server.
-3. **Import the stack.** On the app, choose **Import Compose file** and paste [`stackstead/compose.yml`](stackstead/compose.yml) as it is. Choose **Check the file**. Then:
-   - For `redis`, under **Becomes**, choose **Managed database**. Stackstead runs it and links it to `web` and `worker`, which get `REDIS_URL`. After the import, open its settings and choose **Persistence: None**, **When memory is full: allkeys-lru**, and a memory limit of **512 MB**: it is a cache, so it starts empty after a restart and drops the least-used entries when full.
-   - For `mariadb`, under **Becomes**, choose **Managed database**. Stackstead runs MariaDB 11.8 and links it to `web` and `worker`: the file's `WORDPRESS_DB_*` variables are dropped and the link fills them with each part's own user. The report also says the `depends_on` lines do not order starts: the web part waits for the database itself.
-   - `DB_PASSWORD` and `DB_ROOT_PASSWORD` are made for you, random, stored as secrets. A managed `mariadb` does not use them; they are there for `mariadb` kept **As an app**, which still works (Stackstead then dumps it before copying its files).
+Nothing is built on your server. GitHub builds the image at each release and publishes it, public, as `ghcr.io/krafty-sprouts-media-llc/stacksteadpress`; your server downloads it.
 
-   Choose **Import, staged**.
+1. **The repository on your GitHub.** Stackstead reads the site's parts from this repository's [`compose.yml`](compose.yml). Connect GitHub in Stackstead (**Settings, Integrations**) to the account that holds the repository. Not in the Krafty Sprouts Media organization? **Fork** this repository to your own account first and use the fork: it runs the same published image.
+2. **Add the app.** In Stackstead, choose **Add app**, **GitHub**, and pick the repository. Stackstead reads `compose.yml` and shows four parts:
+   - `web` and `worker`, the published image as it comes, in the deploy group `wordpress`, with `worker` run on a schedule every minute;
+   - `mariadb`, a MariaDB 11.8 that Stackstead manages: backed up every night as a dump, its backups tested, and `web` and `worker` given their own database user (the file's `WORDPRESS_DB_*` values are replaced by that link);
+   - `redis`, a Redis that Stackstead manages, linked to `web` and `worker` as `REDIS_URL`.
+
+   **Its name** is your name for the site (for example `My Site`): each site is its own app, so four sites are four apps from the same repository, each with these four parts. Pick the server, then add it.
+3. **Redis as a cache.** Open `redis`, **Settings**, and choose **Persistence: None**, **When memory is full: allkeys-lru**, and a memory limit of **512 MB**: it is a cache, so it starts empty after a restart and drops the least-used entries when full.
 4. **Uploads.** Stackstead's proxy takes uploads of up to 100 MB. The stack allows 256 MB. On the `web` part, under **Domains**, set **Largest upload** to 256 MB, or to whatever you give `PHP_UPLOAD_MAX_FILESIZE`.
-5. **Deploy.** Review the staged changes and choose **Deploy**. When `web` shows **Running**, open its temporary address and finish WordPress's setup screen. Visit the home page once while signed out: that turns the cache plugins on.
+5. **Deploy.** Adding the app deploys it; if you added it without deploying, choose **Deploy**. When `web` shows **Running**, open its temporary address and finish WordPress's setup screen. Visit the home page once while signed out: that turns the cache plugins on.
 6. **Your domain.** On `web`, add the domain under **Domains** and point its DNS where Stackstead says. HTTPS starts once the name points at the server. WordPress takes the new address from Stackstead (`PUBLIC_URL`) at the next start.
 7. **Backups.** With a backup storage added in Stackstead (**Backups, Storage**), every part backs up by itself each night at 03:00 UTC: the site's files (`web`), the database (`mariadb`, as a dump) and each part's settings. Check that **Coverage** shows the app **Covered**. To restore, open the part's **Backups** and choose **Restore into a test copy**: see [docs/guide.md](docs/guide.md#restore-the-database).
 
@@ -82,7 +84,7 @@ bash tests/static-checks.sh   # no Docker: what the Compose file must keep
 bash tests/smoke-test.sh      # Docker: the whole stack, built from this checkout
 ```
 
-The smoke test runs `stackstead/compose.yml` with the image built locally, installs WordPress, and checks caching, blocked paths, the worker, and the dump part sites made with 1.0 still run. `--keep` leaves the stack running. GitHub Actions runs both on every pull request and on `main`, and publishes the image only when they pass.
+The smoke test runs `compose.yml` with the image built locally, installs WordPress, and checks caching, blocked paths, the worker, and the dump part sites made with 1.0 still run. `--keep` leaves the stack running. GitHub Actions runs both on every pull request and on `main`, and publishes the image only when they pass.
 
 ## Acknowledgments
 
