@@ -19,7 +19,7 @@
 services:
   web:
     image: stacksteadpress:test
-    build: ../wordpress
+    build: ./wordpress # relative to compose.yml, at the repository's top
     pull_policy: build
     ports:
       - "${TEST_HTTP_PORT:-18080}:8080"
