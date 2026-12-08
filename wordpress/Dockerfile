@@ -33,10 +33,11 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends mariadb-client unzip less \
     && rm -rf /var/lib/apt/lists/*
 
-# WP-CLI, pinned to a tagged release.
-RUN curl -fsSL -o /usr/local/bin/wp https://github.com/wp-cli/wp-cli/releases/download/v2.12.0/wp-cli-2.12.0.phar \
-    && chmod +x /usr/local/bin/wp \
-    && wp --version --allow-root
+# WP-CLI, pinned to a tagged release. /usr/local/bin/wp is a wrapper
+# (wordpress/wp) that first gives it the database names of a managed database.
+RUN curl -fsSL -o /usr/local/lib/wp-cli.phar https://github.com/wp-cli/wp-cli/releases/download/v2.12.0/wp-cli-2.12.0.phar \
+    && chmod +x /usr/local/lib/wp-cli.phar \
+    && php /usr/local/lib/wp-cli.phar --version --allow-root
 
 # The production php.ini; the entrypoint adds the settings read from variables.
 RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
@@ -58,9 +59,9 @@ RUN mkdir -p /usr/src/stacksteadpress/plugins \
     && rm -f /tmp/*.zip
 
 COPY Caddyfile /etc/frankenphp/Caddyfile
-COPY stacksteadpress-config.php stacksteadpress-migration-fixer.php stacksteadpress-cache-bootstrap.php /usr/local/lib/stacksteadpress/
-COPY stacksteadpress-entrypoint stacksteadpress-worker stacksteadpress-db-dump stacksteadpress-healthcheck /usr/local/bin/
-RUN chmod +x /usr/local/bin/stacksteadpress-*
+COPY stacksteadpress-config.php stacksteadpress-migration-fixer.php stacksteadpress-cache-bootstrap.php stacksteadpress-db-env /usr/local/lib/stacksteadpress/
+COPY stacksteadpress-entrypoint stacksteadpress-worker stacksteadpress-db-dump stacksteadpress-healthcheck wp /usr/local/bin/
+RUN chmod +x /usr/local/bin/stacksteadpress-* /usr/local/bin/wp
 
 # www-data writes the PHP settings at start, Caddy's own state, and the site.
 RUN mkdir -p /var/www/html /dumps /data/caddy /config/caddy \

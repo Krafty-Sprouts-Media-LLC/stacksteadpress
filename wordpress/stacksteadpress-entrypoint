@@ -26,6 +26,9 @@
 
 set -e
 
+# A database Stackstead manages gives MYSQL_*; WordPress reads WORDPRESS_DB_*.
+. /usr/local/lib/stacksteadpress/stacksteadpress-db-env
+
 log() { echo "[StacksteadPress] $*"; }
 warn() { echo "[StacksteadPress] Warning: $*" >&2; }
 

@@ -6,6 +6,12 @@ StacksteadPress started from **DokployPress** 3.3.0 (formerly KSM WPDokploystack
 
 ---
 
+## [1.1.2] - 08/12/2026
+
+### Fixed
+- **A site added with Add app reaches its managed MariaDB.** Stackstead gives the linked parts `MYSQL_HOST`, `MYSQL_USER`, `MYSQL_PASSWORD` and `MYSQL_DATABASE`, but not WordPress's own `WORDPRESS_DB_*` for an image not named `wordpress` (Stackstead#1618), so the site showed "Error establishing a database connection". When `WORDPRESS_DB_HOST` is not set, the image now takes them from `MYSQL_*`: in every part, and in `wp` in the Terminal. A MariaDB run as a plain part sets `WORDPRESS_DB_*` itself, and nothing changes.
+- **The cache plugins are turned on only once WordPress is set up and its database answers.** Before, a first visit with no database, or the setup screens, ended in a fatal error (`in_array()`).
+
 ## [1.1.1] - 08/12/2026
 
 ### Changed
