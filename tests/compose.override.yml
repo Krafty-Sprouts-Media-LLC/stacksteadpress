@@ -1,6 +1,6 @@
 # =============================================================================
 # compose.override.yml
-# StacksteadPress — test overrides for stackstead/compose.yml
+# StacksteadPress — test overrides for compose.yml
 #
 # Builds the image from ./wordpress instead of pulling it, so the smoke test
 # checks this checkout, and publishes the web part on TEST_HTTP_PORT.
@@ -19,7 +19,7 @@
 services:
   web:
     image: stacksteadpress:test
-    build: ../wordpress
+    build: ./wordpress # relative to compose.yml, at the repository's top
     pull_policy: build
     ports:
       - "${TEST_HTTP_PORT:-18080}:8080"

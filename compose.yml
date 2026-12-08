@@ -1,12 +1,13 @@
 # =============================================================================
-# StacksteadPress — the Compose file to import into Stackstead
+# StacksteadPress — the Compose file Stackstead reads
 #
-# Paste this whole file into Import Compose file, in an empty environment.
-# Every part becomes a Stackstead part, staged; nothing runs until the first
-# deploy. See the README for the steps.
+# Add app, GitHub, this repository: Stackstead reads this file, at the top of
+# the repository, and makes each service a part. Nothing is built: web and
+# worker run the image GitHub publishes. See the README for the steps.
+# (Import Compose file on an app reads it too, pasted as it is.)
 #
-# Written for Stackstead's import:
-#   - Choose Managed database for mariadb and redis at import (README).
+# Written for Stackstead:
+#   - mariadb and redis become databases Stackstead manages (README).
 #     Stackstead then runs MariaDB, backs it up and checks the backups, and
 #     gives web and worker their own database user: the WORDPRESS_DB_*
 #     variables below are dropped and the link fills them in. Kept as an app,
@@ -83,7 +84,7 @@ services:
       one-copy-at-a-time: true
       schedule: "* * * * *"
 
-  # The database. At import, choose Managed database for it (README):
+  # The database. Stackstead makes it a managed database when the app is added (README):
   # Stackstead runs MariaDB 11.8, backs it up as a dump every night and
   # tests that the backups restore. Kept as an app, it runs as written
   # below, one copy at a time (two MariaDBs must never open the same data),
@@ -113,8 +114,8 @@ services:
     x-stackstead:
       one-copy-at-a-time: true
 
-  # The object cache and MilliCache's page cache. At import, choose Managed
-  # database for it (README): Stackstead then runs it and gives WordPress
+  # The object cache and MilliCache's page cache. Stackstead makes it a managed
+  # database when the app is added (README): it runs it and gives WordPress
   # REDIS_URL. Run as an app, it uses the settings below and no password.
   redis:
     image: redis:8-alpine

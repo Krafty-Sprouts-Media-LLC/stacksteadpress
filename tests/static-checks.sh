@@ -41,7 +41,7 @@ assert_file_contains() {
 }
 
 E="${ROOT_DIR}/wordpress/stacksteadpress-entrypoint"
-C="${ROOT_DIR}/stackstead/compose.yml"
+C="${ROOT_DIR}/compose.yml"
 F="${ROOT_DIR}/wordpress/stacksteadpress-migration-fixer.php"
 B="${ROOT_DIR}/wordpress/stacksteadpress-cache-bootstrap.php"
 K="${ROOT_DIR}/wordpress/stacksteadpress-config.php"

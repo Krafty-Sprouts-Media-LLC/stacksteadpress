@@ -12,9 +12,9 @@
 
 version: 2
 updates:
-  # stackstead/compose.yml (mariadb, redis)
+  # compose.yml (mariadb, redis)
   - package-ecosystem: "docker-compose"
-    directory: "/stackstead"
+    directory: "/"
     schedule:
       interval: "weekly"
     labels:
