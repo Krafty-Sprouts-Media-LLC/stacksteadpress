@@ -26,7 +26,7 @@
 # Usage: stacksteadpress-site-address  (the entrypoint runs it at each start)
 #
 # @package StacksteadPress
-# @since   1.1.4
+# @since   1.2.0
 # =============================================================================
 
 set -uo pipefail
@@ -66,6 +66,7 @@ wp core is-installed --network --path="${WP_PATH}" >/dev/null 2>&1 && network=1
 last="$(wp option get stacksteadpress_public_url --path="${WP_PATH}" 2>/dev/null || echo "")"
 last="${last%/}"
 moved=0
+failed=0
 for option in home siteurl; do
     current="$(wp option get "${option}" --path="${WP_PATH}" 2>/dev/null || echo "")"
     current="${current%/}"
@@ -77,13 +78,25 @@ for option in home siteurl; do
         *) continue ;;
     esac
     if [ "${option}" = "home" ] && [ "${k}" != "internal" ]; then
-        n="$(wp search-replace "${current}" "${URL}" --all-tables-with-prefix --skip-columns=guid --format=count --path="${WP_PATH}" 2>/dev/null || echo "?")"
-        log "Moved the site's links from ${current} to ${URL} (${n} replaced)."
+        # Links as written and as page builders keep them, JSON-escaped.
+        # search-replace writes past the object cache, so it is flushed
+        # before the options are read again. If the links cannot move,
+        # the address stays too, and the next start tries again.
+        old_esc="${current//\//\\/}"
+        new_esc="${URL//\//\\/}"
+        if ! n="$(wp search-replace "${current}" "${URL}" --all-tables-with-prefix --skip-columns=guid --format=count --path="${WP_PATH}")" \
+            || ! m="$(wp search-replace "${old_esc}" "${new_esc}" --all-tables-with-prefix --skip-columns=guid --format=count --path="${WP_PATH}")"; then
+            warn "Could not move the site's links from ${current} to ${URL}; the site address stays until the next start."
+            failed=1
+            break
+        fi
+        wp cache flush --path="${WP_PATH}" >/dev/null 2>&1 || true
+        log "Moved the site's links from ${current} to ${URL} (${n} and ${m} escaped replaced)."
     fi
     wp option update "${option}" "${URL}" --path="${WP_PATH}" >/dev/null
     log "The site address ${option} was ${current:-empty}; it is now ${URL}, Stackstead's address for the site."
     moved=1
 done
-wp option update stacksteadpress_public_url "${URL}" --autoload=no --path="${WP_PATH}" >/dev/null 2>&1 || true
+[ "${failed}" = "1" ] || wp option update stacksteadpress_public_url "${URL}" --autoload=no --path="${WP_PATH}" >/dev/null 2>&1 || true
 [ "${moved}" = "1" ] && wp cache flush --path="${WP_PATH}" >/dev/null 2>&1
 exit 0

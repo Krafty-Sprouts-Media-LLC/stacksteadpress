@@ -246,8 +246,15 @@ ${WP} wp option update home "${OLD_URL}" >/dev/null
 ${WP} wp option update siteurl "${OLD_URL}" >/dev/null
 ${WP} wp option delete stacksteadpress_public_url >/dev/null 2>&1 || true
 POST_ID=$(${WP} wp post create --post_status=publish --post_title="Address" --post_content="<a href=\"${OLD_URL}/about/\">About</a>" --porcelain | tr -d '[:space:]')
-${WP} env PUBLIC_URL="${NEW_URL}" stacksteadpress-site-address >/dev/null || fail "stacksteadpress-site-address failed"
+# Page builders keep links JSON-escaped (https:\/\/host) in post meta.
+ESC_OLD="${OLD_URL//\//\\/}"
+${WP} wp post meta add "${POST_ID}" _smoke_builder_data "{\"url\":\"${ESC_OLD}\/about\/\"}" >/dev/null
+# The options as the object cache holds them, as on a running site.
+${WP} wp option get home >/dev/null
+SA_OUT=$(${WP} env PUBLIC_URL="${NEW_URL}" stacksteadpress-site-address 2>&1) || fail "stacksteadpress-site-address failed"
+echo "${SA_OUT}" | grep -qi "could not\|error" && { echo "${SA_OUT}"; fail "stacksteadpress-site-address reported an error"; }
 [ "$(${WP} wp option get home | tr -d '[:space:]')" = "${NEW_URL}" ] || fail "home did not move from Stackstead's temporary address to its new one"
+${WP} wp post meta get "${POST_ID}" _smoke_builder_data | grep -q 'ssp.example.test' || fail "A JSON-escaped link to the old address did not move"
 [ "$(${WP} wp option get siteurl | tr -d '[:space:]')" = "${NEW_URL}" ] || fail "siteurl did not move from Stackstead's temporary address to its new one"
 ${WP} wp post get "${POST_ID}" --field=post_content | grep -q "${NEW_URL}/about/" || fail "A post's link to the old address did not move"
 # The next move is from the address it set last, whatever it is.
