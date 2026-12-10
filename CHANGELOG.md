@@ -6,6 +6,11 @@ StacksteadPress started from **DokployPress** 3.3.0 (formerly KSM WPDokploystack
 
 ---
 
+## [1.1.3] - 10/12/2026
+
+### Fixed
+- **Every request is in the `web` log.** The web server wrote only its start-up lines and PHP errors, so a page that failed, an upload cut short or a wp-admin action left no trace in Stackstead's **Logs**. It now writes one JSON line per request: method, address, answer, size and how long it took. Cookies and the `Authorization` header are written as `REDACTED`; the health check is left out.
+
 ## [1.1.2] - 08/12/2026
 
 ### Fixed

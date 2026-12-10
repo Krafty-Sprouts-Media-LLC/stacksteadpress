@@ -23,6 +23,17 @@
 :{$PORT:8080} {
 	root * /var/www/html
 
+	# One line per request in the web part's log (Stackstead's Logs tab):
+	# the method, the address, the answer and how long it took. Without it,
+	# only start-up lines and PHP errors are written, and a failed upload or
+	# admin page leaves no trace. Cookies and passwords are not written.
+	# The health check, every few seconds, is left out.
+	log {
+		output stdout
+		format json
+	}
+	log_skip /healthz
+
 	# Answers without WordPress, for the health check.
 	handle /healthz {
 		respond "ok" 200
