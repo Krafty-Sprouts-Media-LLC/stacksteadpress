@@ -50,7 +50,7 @@ assert_file_contains "${E}" 'write_wp_config_block "WORDPRESS_MULTISITE_CONFIG"'
 assert_file_contains "${E}" 'write_wp_config_block "WORDPRESS_CONFIG_EXTRA_PERSISTENT"' "Entrypoint writes the persistent constants block"
 assert_file_contains "${E}" 'write_wp_config_block "CORE"' "Entrypoint keeps the StacksteadPress block in wp-config.php"
 assert_file_contains "${E}" 'WORDPRESS_PUBLIC_URL="${WORDPRESS_PUBLIC_URL:-${PUBLIC_URL:-}}"' "Site address falls back to Stackstead's PUBLIC_URL"
-assert_file_contains "${E}" 'is_internal_url' "Entrypoint repairs internal site addresses"
+assert_file_contains "${E}" 'stacksteadpress-site-address' "Entrypoint keeps the site address on Stackstead's"
 assert_file_contains "${E}" 'Removed the old mu-plugin' "Entrypoint removes DokployPress mu-plugins"
 assert_file_contains "${F}" 'is_internal_request' "Migration fixer detects internal requests"
 assert_file_contains "${F}" 'wp_doing_cron' "Migration fixer skips cron requests"

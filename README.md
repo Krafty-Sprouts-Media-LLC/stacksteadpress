@@ -33,7 +33,7 @@ Nothing is built on your server. GitHub builds the image at each release and pub
 3. **The first deploy.** Adding the app deploys it; if you added it without deploying, choose **Deploy**. When `web` shows **Running**, open its temporary address and finish WordPress's setup screen. Visit the home page once while signed out: that turns the cache plugins on.
 4. **Redis as a cache.** Open `redis`, **Settings**, and choose **Persistence: None**, **When memory is full: allkeys-lru**, and a memory limit of **128 MB**: it is a cache, so it starts empty after a restart and drops the least-used entries when full. Stackstead says on each setting whether it applies at once or at the next restart; for the second, restart `redis` (nothing is lost: it is a cache).
 5. **Uploads.** Stackstead's proxy takes uploads of up to 100 MB. The stack allows 256 MB. On the `web` part, under **Domains**, set **Largest upload** to 256 MB, or to whatever you give `PHP_UPLOAD_MAX_FILESIZE`.
-6. **Your domain.** On `web`, add the domain under **Domains** and point its DNS where Stackstead says. HTTPS starts once the name points at the server. WordPress takes the new address from Stackstead (`PUBLIC_URL`) at the next start.
+6. **Your domain.** On `web`, add the domain under **Domains** and point its DNS where Stackstead says. HTTPS starts once the name points at the server. Then **Deploy**: Stackstead's address for the site (`PUBLIC_URL`) changes with that deploy, and WordPress moves to it as `web` starts, its links included. An address you set in WordPress yourself stays.
 7. **Backups.** With a backup storage added in Stackstead (**Backups, Storage**), every part backs up by itself each night at 03:00 UTC: the site's files (`web`), the database (`mariadb`, as a dump) and each part's settings. Check that **Coverage** shows the app **Covered**. To restore, open the part's **Backups** and choose **Restore into a test copy**: see [docs/guide.md](docs/guide.md#restore-the-database).
 
 ### Updates to new StacksteadPress versions
@@ -60,7 +60,7 @@ Change a setting in the part's **Variables** in Stackstead (or the environment's
 | `ACTION_SCHEDULER_RUNNER` (on `worker`) | `enabled` | `disabled` turns the queue runner off; WP-Cron still runs. |
 | `WORDPRESS_ALLOW_XMLRPC` (on `web`) | `false` | `xmlrpc.php` answers 403, as password guessing often goes through it. Set `true` for Jetpack (WordPress.com reaches the site through it) or the WordPress mobile app's older features. |
 | `WORDPRESS_DISALLOW_FILE_EDIT` | `true` | Keeps WP Admin's plugin and theme code editors off. `false` brings them back. |
-| `WORDPRESS_PUBLIC_URL` | Stackstead's `PUBLIC_URL` | The site's address, used to repair an address WordPress stored wrongly. Set it only to override. |
+| `WORDPRESS_PUBLIC_URL` | Stackstead's `PUBLIC_URL` | The site's address. WordPress moves to it from an internal address, Stackstead's temporary one or the one it set last. Set it only to override. |
 | `WORDPRESS_CONFIG_EXTRA_PERSISTENT` | none | PHP written into `wp-config.php` at each start, for plugin constants, for example `define('MY_KEY', 'value');`. |
 | `WP_MULTISITE_MODE`, `WORDPRESS_MULTISITE_CONFIG` | `disabled` | Multisite: see [docs/guide.md](docs/guide.md#multisite). |
 

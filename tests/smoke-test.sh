@@ -236,6 +236,34 @@ ${COMPOSE} exec -T mariadb-dump sh -c "gzip -dc '${DUMP}' | tail -n 1 | grep -q 
 ${COMPOSE} exec -T mariadb-dump sh -c "ls -A /dumps | grep -q partial" && fail "A partial dump was left behind"
 pass "The dump part wrote a complete dump: ${DUMP}"
 
+info "Checking that the site address follows Stackstead's..."
+# Stackstead's temporary address (sslip.io) moves to the site's own domain:
+# WordPress's stored addresses and its links move with it, or wp-admin keeps
+# sending the login to the old address and nobody can sign in.
+OLD_URL="https://web-0d7fea.203-0-113-7.sslip.io"
+NEW_URL="https://ssp.example.test"
+${WP} wp option update home "${OLD_URL}" >/dev/null
+${WP} wp option update siteurl "${OLD_URL}" >/dev/null
+${WP} wp option delete stacksteadpress_public_url >/dev/null 2>&1 || true
+POST_ID=$(${WP} wp post create --post_status=publish --post_title="Address" --post_content="<a href=\"${OLD_URL}/about/\">About</a>" --porcelain | tr -d '[:space:]')
+${WP} env PUBLIC_URL="${NEW_URL}" stacksteadpress-site-address >/dev/null || fail "stacksteadpress-site-address failed"
+[ "$(${WP} wp option get home | tr -d '[:space:]')" = "${NEW_URL}" ] || fail "home did not move from Stackstead's temporary address to its new one"
+[ "$(${WP} wp option get siteurl | tr -d '[:space:]')" = "${NEW_URL}" ] || fail "siteurl did not move from Stackstead's temporary address to its new one"
+${WP} wp post get "${POST_ID}" --field=post_content | grep -q "${NEW_URL}/about/" || fail "A post's link to the old address did not move"
+# The next move is from the address it set last, whatever it is.
+NEXT_URL="https://www.example.test"
+${WP} env PUBLIC_URL="${NEXT_URL}" stacksteadpress-site-address >/dev/null || fail "stacksteadpress-site-address failed"
+[ "$(${WP} wp option get home | tr -d '[:space:]')" = "${NEXT_URL}" ] || fail "home did not move from the address set last"
+# An address the owner set themselves is theirs: it stays.
+${WP} wp option update home "https://own.example.test" >/dev/null
+${WP} wp option update siteurl "https://own.example.test" >/dev/null
+${WP} env PUBLIC_URL="${NEW_URL}" stacksteadpress-site-address >/dev/null || fail "stacksteadpress-site-address failed"
+[ "$(${WP} wp option get home | tr -d '[:space:]')" = "https://own.example.test" ] || fail "An address the owner set was replaced"
+${WP} wp post delete "${POST_ID}" --force >/dev/null
+${WP} wp option update home "${BASE_URL}" >/dev/null
+${WP} wp option update siteurl "${BASE_URL}" >/dev/null
+pass "The site address follows Stackstead's, and an address the owner set stays"
+
 info "Stopping the database: a worker round must fail, not pass quietly..."
 # Last, as the looping worker logs failures while the database is down.
 ${COMPOSE} stop mariadb >/dev/null 2>&1

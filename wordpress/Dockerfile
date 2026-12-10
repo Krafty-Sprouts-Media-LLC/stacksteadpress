@@ -60,7 +60,7 @@ RUN mkdir -p /usr/src/stacksteadpress/plugins \
 
 COPY Caddyfile /etc/frankenphp/Caddyfile
 COPY stacksteadpress-config.php stacksteadpress-migration-fixer.php stacksteadpress-cache-bootstrap.php stacksteadpress-db-env /usr/local/lib/stacksteadpress/
-COPY stacksteadpress-entrypoint stacksteadpress-worker stacksteadpress-db-dump stacksteadpress-healthcheck wp /usr/local/bin/
+COPY stacksteadpress-entrypoint stacksteadpress-worker stacksteadpress-db-dump stacksteadpress-healthcheck stacksteadpress-site-address wp /usr/local/bin/
 RUN chmod +x /usr/local/bin/stacksteadpress-* /usr/local/bin/wp
 
 # www-data writes the PHP settings at start, Caddy's own state, and the site.

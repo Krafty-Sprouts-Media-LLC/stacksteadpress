@@ -13,7 +13,7 @@
 #   3. Copies WordPress into a new, empty volume, and makes wp-config.php.
 #   4. Keeps the StacksteadPress block in wp-config.php (cache constants).
 #   5. Repairs wp-config.php after a migration tool replaced it.
-#   6. Repairs siteurl/home stored with an internal address.
+#   6. Keeps siteurl/home on Stackstead's address for the site.
 #   7. Multisite and WORDPRESS_CONFIG_EXTRA_PERSISTENT blocks.
 #   8. Puts the cache plugins and the mu-plugins in place.
 #
@@ -226,35 +226,14 @@ for constant in WP_HOME WP_SITEURL; do
 done
 
 # -----------------------------------------------------------------------------
-# 6. siteurl/home stored with an internal address (a background request that
-#    reached WordPress by a part's name) are set back to the public address.
+# 6. siteurl/home follow Stackstead's address for the site
+#    (stacksteadpress-site-address): from an internal address, the one set
+#    last, or the temporary sslip.io one to the domain.
 # -----------------------------------------------------------------------------
-is_internal_url() {
-    php -r '
-        $host = strtolower((string) parse_url($argv[1] ?? "", PHP_URL_HOST));
-        if ($host === "" || in_array($host, array("web", "nginx", "wordpress", "localhost"), true)) exit(0);
-        if (filter_var($host, FILTER_VALIDATE_IP)) exit(0);
-        exit(strpos($host, ".") === false ? 0 : 1);
-    ' "$1"
-}
-
-if [ "${DB_READY}" = "1" ] && [ -n "${WORDPRESS_PUBLIC_URL}" ] && wp core is-installed --path="${WP_PATH}" 2>/dev/null; then
-    case "${WORDPRESS_PUBLIC_URL%/}" in
-        http://*|https://*)
-            for option in siteurl home; do
-                current_url="$(wp option get "${option}" --path="${WP_PATH}" 2>/dev/null || echo "")"
-                if is_internal_url "${current_url}"; then
-                    wp option update "${option}" "${WORDPRESS_PUBLIC_URL%/}" --path="${WP_PATH}" >/dev/null
-                    log "Repaired ${option}: ${current_url:-empty} is now ${WORDPRESS_PUBLIC_URL%/}."
-                    REPAIRED_URL=1
-                fi
-            done
-            [ "${REPAIRED_URL:-0}" = "1" ] && wp cache flush --path="${WP_PATH}" >/dev/null 2>&1 || true
-            ;;
-        *)
-            warn "WORDPRESS_PUBLIC_URL must start with http:// or https://; the site address was not checked."
-            ;;
-    esac
+# Moves home/siteurl from an internal address, the address it set last or
+# Stackstead's temporary one to Stackstead's address for the site.
+if [ "${DB_READY}" = "1" ]; then
+    WORDPRESS_PUBLIC_URL="${WORDPRESS_PUBLIC_URL}" stacksteadpress-site-address || true
 fi
 
 # -----------------------------------------------------------------------------
