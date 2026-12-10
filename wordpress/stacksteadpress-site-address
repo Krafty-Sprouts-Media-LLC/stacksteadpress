@@ -1,0 +1,102 @@
+#!/bin/bash
+# =============================================================================
+# stacksteadpress-site-address
+# StacksteadPress — keeps WordPress's site address on Stackstead's
+#
+# Stackstead gives the web part PUBLIC_URL: the site's temporary address
+# (name.1-2-3-4.sslip.io) until it has a domain, then the domain.
+# WordPress keeps its own address in the database (home, siteurl), and
+# wp-admin sends every sign-in there. So when PUBLIC_URL moves, the stored
+# address has to move with it, or the login goes to an address that no
+# longer serves the site and nobody can sign in.
+#
+# The stored address moves to PUBLIC_URL when it is:
+#   - an internal one (a part's name, an IP, localhost): a background request
+#     that reached WordPress by a part's name saved it;
+#   - the address this script set last (kept in stacksteadpress_public_url);
+#   - one of Stackstead's temporary addresses (*.sslip.io).
+# Any other address is one the owner chose, and stays.
+#
+# When home moves from a public address, links to it in the site's content
+# move too (wp search-replace, which keeps serialized data whole; guid is
+# left alone, as WordPress asks).
+#
+# WORDPRESS_PUBLIC_URL, when set, is used in place of PUBLIC_URL.
+#
+# Usage: stacksteadpress-site-address  (the entrypoint runs it at each start)
+#
+# @package StacksteadPress
+# @since   1.2.0
+# =============================================================================
+
+set -uo pipefail
+
+WP_PATH="${WP_PATH:-/var/www/html}"
+URL="${WORDPRESS_PUBLIC_URL:-${PUBLIC_URL:-}}"
+URL="${URL%/}"
+
+log()  { echo "[stacksteadpress] $*"; }
+warn() { echo "[stacksteadpress] WARNING: $*" >&2; }
+
+[ -n "${URL}" ] || exit 0
+case "${URL}" in
+    http://*|https://*) ;;
+    *)
+        warn "WORDPRESS_PUBLIC_URL must start with http:// or https://; the site address was not checked."
+        exit 0
+        ;;
+esac
+wp core is-installed --path="${WP_PATH}" >/dev/null 2>&1 || exit 0
+
+# kind URL: internal, temporary (Stackstead's sslip.io) or own.
+kind() {
+    php -r '
+        $host = strtolower((string) parse_url($argv[1] ?? "", PHP_URL_HOST));
+        if ($host === "" || in_array($host, array("web", "nginx", "wordpress", "localhost"), true)
+            || filter_var($host, FILTER_VALIDATE_IP) || strpos($host, ".") === false) { echo "internal"; exit; }
+        echo substr($host, -strlen(".sslip.io")) === ".sslip.io" ? "temporary" : "own";
+    ' "$1"
+}
+
+# A network's addresses live in more places than these two options: there,
+# only an internal address is set back.
+network=0
+wp core is-installed --network --path="${WP_PATH}" >/dev/null 2>&1 && network=1
+
+last="$(wp option get stacksteadpress_public_url --path="${WP_PATH}" 2>/dev/null || echo "")"
+last="${last%/}"
+moved=0
+failed=0
+for option in home siteurl; do
+    current="$(wp option get "${option}" --path="${WP_PATH}" 2>/dev/null || echo "")"
+    current="${current%/}"
+    [ "${current}" = "${URL}" ] && continue
+    k="$(kind "${current}")"
+    case "${k}:${network}" in
+        internal:*|temporary:0) ;;
+        own:0) [ -n "${last}" ] && [ "${current}" = "${last}" ] || continue ;;
+        *) continue ;;
+    esac
+    if [ "${option}" = "home" ] && [ "${k}" != "internal" ]; then
+        # Links as written and as page builders keep them, JSON-escaped.
+        # search-replace writes past the object cache, so it is flushed
+        # before the options are read again. If the links cannot move,
+        # the address stays too, and the next start tries again.
+        old_esc="${current//\//\\/}"
+        new_esc="${URL//\//\\/}"
+        if ! n="$(wp search-replace "${current}" "${URL}" --all-tables-with-prefix --skip-columns=guid --format=count --path="${WP_PATH}")" \
+            || ! m="$(wp search-replace "${old_esc}" "${new_esc}" --all-tables-with-prefix --skip-columns=guid --format=count --path="${WP_PATH}")"; then
+            warn "Could not move the site's links from ${current} to ${URL}; the site address stays until the next start."
+            failed=1
+            break
+        fi
+        wp cache flush --path="${WP_PATH}" >/dev/null 2>&1 || true
+        log "Moved the site's links from ${current} to ${URL} (${n} and ${m} escaped replaced)."
+    fi
+    wp option update "${option}" "${URL}" --path="${WP_PATH}" >/dev/null
+    log "The site address ${option} was ${current:-empty}; it is now ${URL}, Stackstead's address for the site."
+    moved=1
+done
+[ "${failed}" = "1" ] || wp option update stacksteadpress_public_url "${URL}" --autoload=no --path="${WP_PATH}" >/dev/null 2>&1 || true
+[ "${moved}" = "1" ] && wp cache flush --path="${WP_PATH}" >/dev/null 2>&1
+exit 0

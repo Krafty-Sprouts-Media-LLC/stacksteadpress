@@ -6,6 +6,11 @@ StacksteadPress started from **DokployPress** 3.3.0 (formerly KSM WPDokploystack
 
 ---
 
+## [1.2.0] - 10/12/2026
+
+### Changed
+- **The site address follows the domain.** A site starts on Stackstead's temporary address (`name.1-2-3-4.sslip.io`), and WordPress saves it as its own (`home`, `siteurl`). When the site got its domain, Stackstead's `PUBLIC_URL` moved, but WordPress kept the old address. wp-admin then sent every sign-in to an address that no longer served the site, so nobody could log in. At each start the site now moves to `PUBLIC_URL` (or `WORDPRESS_PUBLIC_URL`) from an internal address, from Stackstead's temporary address, or from the address it set last, and moves the links in the site's content with it, including the JSON-escaped ones page builders keep (`wp search-replace`; `guid` is left alone). If the links can't be moved, the address stays and the next start tries again. An address you set yourself stays, and a multisite network is left to you.
+
 ## [1.1.3] - 10/12/2026
 
 ### Fixed
