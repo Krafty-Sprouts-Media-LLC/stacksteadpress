@@ -232,8 +232,13 @@ done
 # -----------------------------------------------------------------------------
 # Moves home/siteurl from an internal address, the address it set last or
 # Stackstead's temporary one to Stackstead's address for the site.
+# In the background: moving the links of a big site (wp search-replace over
+# every table) can take longer than the health check waits, which then
+# stopped the new copy before it served, at every start, so the move never
+# ended. The site serves while it runs; a move cut short is safe to run again,
+# and the next start does.
 if [ "${DB_READY}" = "1" ]; then
-    WORDPRESS_PUBLIC_URL="${WORDPRESS_PUBLIC_URL}" stacksteadpress-site-address || true
+    ( WORDPRESS_PUBLIC_URL="${WORDPRESS_PUBLIC_URL}" stacksteadpress-site-address || true ) &
 fi
 
 # -----------------------------------------------------------------------------
