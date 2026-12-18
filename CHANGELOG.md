@@ -6,6 +6,11 @@ StacksteadPress started from **DokployPress** 3.3.0 (formerly KSM WPDokploystack
 
 ---
 
+## [1.2.1] - 18/12/2026
+
+### Fixed
+- **An update no longer fails its health check while the site's links move.** Since 1.2.0 the site moves its links to Stackstead's address at each start, with `wp search-replace` over every table. On a big site that took longer than the 5 minutes Stackstead's health check waits. The new copy was stopped before it served, the move was cut short, and the next try met the same fate, so the update could never go live. The move now runs in the background while the site serves. A move cut short is safe to run again, and the next start finishes it.
+
 ## [1.2.0] - 10/12/2026
 
 ### Changed
