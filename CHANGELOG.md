@@ -6,6 +6,12 @@ StacksteadPress started from **DokployPress** 3.3.0 (formerly KSM WPDokploystack
 
 ---
 
+## [1.2.2] - 19/12/2026
+
+### Fixed
+- **A site imported with a plugin shows at once, not the fresh install** (#19). Migrate Guru and other plugin migrators write the database directly, so the Redis object cache and MilliCache kept the fresh install's settings and pages, and the site went on showing "Hello world!" and the default theme. The site now keeps a mark in its database and notices, within a minute, when the database was replaced under it: it clears the object cache and MilliCache's pages, and the next visit runs the full post-import clean-up. The clean-up now clears MilliCache's pages too, which it missed. It costs one small query at most every 30 seconds.
+- The smoke test publishes its port on 127.0.0.1 only.
+
 ## [1.2.1] - 18/12/2026
 
 ### Fixed

@@ -74,6 +74,7 @@ Any other variable you add reaches WordPress through `getenv()`, for a theme or 
 - **Files:** the **Files** tab on `web` shows the `wordpress` volume: browse, edit, upload and download. `wp-config.php` opens for admins and owners only.
 - **A backup now** (before a risky change): open `mariadb`, then **Backups**, and choose **Back up now**.
 - **Is caching working?** Signed out, a repeat visit to the home page comes from MilliCache. To see it, set `define('MC_CACHE_DEBUG', true);` in `WORDPRESS_CONFIG_EXTRA_PERSISTENT`, deploy, and look for `X-MilliCache-Status: hit` in the response headers.
+- **After a plugin import** (Migrate Guru, All-in-One WP Migration, Duplicator): the site notices within a minute that its database was replaced and clears the object cache and MilliCache by itself, then the first visit finishes the clean-up (cache plugins, theme, links). To see the imported site at once, run `wp cache flush` and `wp millicache clear` in the `web` Terminal.
 - **Logs:** each part's output is on its **Logs** tab in Stackstead, searchable for 14 days.
 
 More, including moving a DokployPress site, the database and multisite: [docs/guide.md](docs/guide.md).

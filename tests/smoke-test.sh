@@ -271,6 +271,24 @@ ${WP} wp option update home "${BASE_URL}" >/dev/null
 ${WP} wp option update siteurl "${BASE_URL}" >/dev/null
 pass "The site address follows Stackstead's, and an address the owner set stays"
 
+info "Checking that a database replaced under the site clears the caches (#19)..."
+# A plugin migrator (Migrate Guru and the like) writes the database directly:
+# the object cache kept the fresh install's options and the site showed them.
+${WP} wp eval 'exit( wp_using_ext_object_cache() ? 0 : 1 );' || fail "The object cache is not in use, so this check means nothing"
+${WP} wp option get blogname >/dev/null # the cache holds the options and the database's mark
+# Straight to the database, as a migrator writes it, never through the cache.
+${WP} wp eval 'global $wpdb; $wpdb->query( "UPDATE {$wpdb->options} SET option_value = \x27Imported Site\x27 WHERE option_name = \x27blogname\x27" ); $wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name = \x27stacksteadpress_db_mark\x27" ); exit( $wpdb->last_error ? 1 : 0 );' \
+	|| fail "Could not change the database behind the cache"
+sleep 31 # past the 30 seconds a check of the mark is trusted
+${WP} wp option get blogname >/dev/null # this load notices the swap and clears the caches
+NAME=$(${WP} wp option get blogname | tr -d '\r')
+[ "${NAME}" = "Imported Site" ] || fail "After the database was replaced, the site still shows the cached name (${NAME})"
+${WP} test -f /var/www/html/stacksteadpress-migration-pending.txt || fail "The full clean-up was not asked for"
+${WP} grep -q "database was replaced under the site" /var/www/html/wp-content/stacksteadpress-migration-fixer.log || fail "The swap was not logged"
+${WP} rm -f /var/www/html/stacksteadpress-migration-pending.txt
+${WP} wp option update blogname "StacksteadPress Smoke Test" >/dev/null
+pass "A database replaced under the site clears the object cache and MilliCache"
+
 info "Stopping the database: a worker round must fail, not pass quietly..."
 # Last, as the looping worker logs failures while the database is down.
 ${COMPOSE} stop mariadb >/dev/null 2>&1
