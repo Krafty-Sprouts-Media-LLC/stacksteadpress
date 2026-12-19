@@ -9,7 +9,7 @@
  *              Redis cache reconnection, migration artefact removal, and
  *              domain correction. Fires only when a migration completion
  *              marker is detected — zero overhead on normal requests.
- * Version:     1.3.1
+ * Version:     1.4.0
  * Author:      Krafty Sprouts Media LLC
  * Author URI:  https://kraftysprouts.media
  *
@@ -43,6 +43,27 @@ class StacksteadPress_Migration_Fixer {
 	 * @var string
 	 */
 	const MARKER_FILE = 'stacksteadpress-migration-pending.txt';
+
+	/**
+	 * The option that names this database, and the object cache group that
+	 * remembers which database the cache was filled from (#19). A plugin
+	 * migrator (Migrate Guru, All-in-One WP Migration, Duplicator) writes
+	 * the database directly: the imported options carry no mark, or the
+	 * source site's, while the cache still holds the old one.
+	 *
+	 * @since 1.4.0
+	 * @var string
+	 */
+	const DB_MARK = 'stacksteadpress_db_mark';
+
+	/**
+	 * How long, in seconds, a check of the database's mark is trusted: at
+	 * most one small query each 30 seconds, not one each request.
+	 *
+	 * @since 1.4.0
+	 * @var int
+	 */
+	const DB_MARK_TTL = 30;
 
 	/**
 	 * Log file for recording what was fixed.
@@ -109,6 +130,8 @@ class StacksteadPress_Migration_Fixer {
 	 * @return void
 	 */
 	public static function init() {
+		self::watch_database();
+
 		$marker = ABSPATH . self::MARKER_FILE;
 
 		if ( ! file_exists( $marker ) ) {
@@ -180,6 +203,92 @@ class StacksteadPress_Migration_Fixer {
 	}
 
 	/**
+	 * Notices a database replaced under the running site (#19): the persistent
+	 * object cache remembers the mark of the database it was filled from, and
+	 * the database itself now holds none, or another. Then the object cache
+	 * and MilliCache's pages are cleared at once, so the imported site shows
+	 * instead of the fresh install's cached options and pages, and the marker
+	 * file is written, so the next web request runs the full clean-up.
+	 *
+	 * It runs on every load, web or WP-CLI: the worker loads WordPress each
+	 * minute, so an import is noticed within a minute even while MilliCache
+	 * serves every page. With no persistent object cache it does nothing.
+	 *
+	 * @since 1.4.0
+	 * @return void
+	 */
+	public static function watch_database() {
+		global $wpdb;
+
+		if ( ! function_exists( 'wp_using_ext_object_cache' ) || ! wp_using_ext_object_cache() || ! isset( $wpdb ) ) {
+			return;
+		}
+		if ( false !== wp_cache_get( 'checked', self::DB_MARK ) ) {
+			return;
+		}
+
+		$remembered = wp_cache_get( 'mark', self::DB_MARK );
+		$stored     = $wpdb->get_var(
+			$wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", self::DB_MARK )
+		);
+		if ( null === $stored && '' !== (string) $wpdb->last_error ) {
+			return; // The database could not be asked: nothing is concluded.
+		}
+
+		if ( null === $stored || '' === $stored ) {
+			$stored = bin2hex( random_bytes( 12 ) );
+			$wpdb->query(
+				$wpdb->prepare(
+					"INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')
+					ON DUPLICATE KEY UPDATE option_value = VALUES(option_value)",
+					self::DB_MARK,
+					$stored
+				)
+			);
+		}
+
+		if ( false !== $remembered && $remembered !== $stored ) {
+			self::clear_caches_after_swap();
+		}
+
+		wp_cache_set( 'mark', $stored, self::DB_MARK );
+		wp_cache_set( 'checked', 1, self::DB_MARK, self::DB_MARK_TTL );
+	}
+
+	/**
+	 * Clears the object cache and MilliCache's pages, and asks for the full
+	 * clean-up on the next web request.
+	 *
+	 * @since 1.4.0
+	 * @return void
+	 */
+	private static function clear_caches_after_swap() {
+		if ( function_exists( 'wp_cache_flush' ) ) {
+			wp_cache_flush();
+		}
+		// Must-use plugins load before MilliCache: its pages are cleared once
+		// everything has loaded.
+		$clear_pages = static function () {
+			if ( function_exists( 'millicache_clear_cache_by_site_ids' ) ) {
+				millicache_clear_cache_by_site_ids();
+			}
+		};
+		if ( did_action( 'wp_loaded' ) ) {
+			$clear_pages();
+		} else {
+			add_action( 'wp_loaded', $clear_pages );
+		}
+
+		$marker = ABSPATH . self::MARKER_FILE;
+		if ( ! file_exists( $marker ) ) {
+			@touch( $marker ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a read-only site still has its caches cleared.
+		}
+
+		$line = '[' . gmdate( 'Y-m-d H:i:s' ) . '] StacksteadPress Migration Fixer — the database was replaced under the site (an import?): the object cache and MilliCache were cleared.';
+		@file_put_contents( self::LOG_FILE, $line . PHP_EOL, FILE_APPEND | LOCK_EX ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+	}
+
+	/**
 	 * Execute all post-migration cleanup tasks.
 	 *
 	 * @since 1.0.0
@@ -230,6 +339,12 @@ class StacksteadPress_Migration_Fixer {
 	private static function flush_object_cache( array &$log ) {
 		if ( function_exists( 'wp_cache_flush' ) ) {
 			wp_cache_flush();
+		}
+		// MilliCache keeps its pages in a Redis database of its own, which
+		// wp_cache_flush() does not reach (#19).
+		if ( function_exists( 'millicache_clear_cache_by_site_ids' ) ) {
+			millicache_clear_cache_by_site_ids();
+			$log[] = '  ✅ MilliCache pages cleared.';
 		}
 
 		wp_cache_delete( 'alloptions', 'options' );
