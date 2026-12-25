@@ -8,6 +8,12 @@
 # compose.yml are moved to that version. No image is published
 # unless the smoke test passed.
 #
+# Speed: the slow part of the image is compiling the PHP extensions. The smoke
+# test takes those layers from the cache main's last publish left (GitHub drops
+# a cache nobody used for 7 days; then they are built again). Each platform is
+# built on a machine of its own kind: compiling for arm64 on an amd64 machine
+# took up to half an hour.
+#
 # @package StacksteadPress
 # @since   1.0.0
 # =============================================================================
@@ -29,6 +35,7 @@ on:
 
 env:
   REGISTRY: ghcr.io
+  IMAGE: ghcr.io/krafty-sprouts-media-llc/stacksteadpress
 
 jobs:
   smoke-test:
@@ -40,12 +47,69 @@ jobs:
       - name: Static checks
         run: bash tests/static-checks.sh
       - uses: docker/setup-buildx-action@v3
+      - name: Build the image to test
+        uses: docker/build-push-action@v5
+        with:
+          context: ./wordpress
+          load: true
+          tags: stacksteadpress:test
+          cache-from: type=gha,scope=stacksteadpress
       - name: Run the smoke test
-        run: bash tests/smoke-test.sh
+        run: bash tests/smoke-test.sh --built
+
+  build:
+    name: Build (${{ matrix.arch }})
+    needs: smoke-test
+    if: github.event_name != 'pull_request'
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+            cache: stacksteadpress
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            cache: stacksteadpress-arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Pushed without a tag: nothing can pull it by name until publish joins
+      # the two platforms under the version.
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v5
+        with:
+          context: ./wordpress
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.cache }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.cache }}
+          provenance: true
+
+      - name: Keep the digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: echo "$DIGEST" > digest-${{ matrix.arch }}.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digest-${{ matrix.arch }}.txt
+          retention-days: 1
 
   publish:
     name: Publish the image
-    needs: smoke-test
+    needs: build
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
@@ -59,10 +123,7 @@ jobs:
         run: |
           VERSION=$(grep -o '"version": "[^"]*"' meta.json | head -1 | cut -d'"' -f4)
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          OWNER_LC=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          echo "image=ghcr.io/${OWNER_LC}/stacksteadpress" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
 
       - uses: docker/login-action@v3
@@ -71,18 +132,22 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push
-        uses: docker/build-push-action@v5
+      - uses: actions/download-artifact@v4
         with:
-          context: ./wordpress
-          push: true
-          platforms: linux/amd64,linux/arm64
-          tags: |
-            ${{ steps.version.outputs.image }}:latest
-            ${{ steps.version.outputs.image }}:${{ steps.version.outputs.version }}
-          cache-from: type=gha,scope=stacksteadpress
-          cache-to: type=gha,mode=max,scope=stacksteadpress
-          provenance: true
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+
+      - name: Tag both platforms as latest and as this version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          docker buildx imagetools create \
+            -t "${IMAGE}:latest" \
+            -t "${IMAGE}:${VERSION}" \
+            "${IMAGE}@$(cat digests/digest-amd64.txt)" \
+            "${IMAGE}@$(cat digests/digest-arm64.txt)"
+          docker buildx imagetools inspect "${IMAGE}:${VERSION}"
 
       - name: Move the Compose file to this version
         run: |

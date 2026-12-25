@@ -19,6 +19,7 @@
 # Usage (from the repository root):
 #   bash tests/smoke-test.sh
 #   bash tests/smoke-test.sh --keep   # leave the stack running afterwards
+#   bash tests/smoke-test.sh --built  # stacksteadpress:test is already built (CI)
 #
 # @package StacksteadPress
 # @since   1.0.0
@@ -29,12 +30,19 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE="docker compose -p stacksteadpress-smoke -f ${ROOT_DIR}/compose.yml -f ${ROOT_DIR}/tests/compose.override.yml --env-file ${ROOT_DIR}/tests/smoke-test.env"
 KEEP_STACK=false
+BUILD="--build"
 TEST_HTTP_PORT="${TEST_HTTP_PORT:-18080}"
 BASE_URL="http://127.0.0.1:${TEST_HTTP_PORT}"
 
-if [ "${1:-}" = "--keep" ]; then
-	KEEP_STACK=true
-fi
+for arg in "$@"; do
+	case "${arg}" in
+		--keep) KEEP_STACK=true ;;
+		--built)
+			BUILD="--no-build"
+			export TEST_WEB_PULL_POLICY=never
+			;;
+	esac
+done
 
 pass() { echo "[PASS] $*"; }
 fail() { echo "[FAIL] $*"; exit 1; }
@@ -52,7 +60,7 @@ trap cleanup EXIT
 
 info "Building and starting the stack..."
 export TEST_HTTP_PORT
-${COMPOSE} up -d --build
+${COMPOSE} up -d ${BUILD}
 
 info "Waiting for the web part to be healthy..."
 for i in $(seq 1 60); do
