@@ -1,0 +1,26 @@
+# Temporary: times each platform's build with no cache. Pushes nothing. The branch is deleted after.
+name: Trial build times
+on:
+  push:
+    branches: [ci/trial-arm]
+permissions:
+  contents: read
+jobs:
+  build:
+    name: Build (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v5
+        with:
+          context: ./wordpress
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=cacheonly
+          no-cache: true
