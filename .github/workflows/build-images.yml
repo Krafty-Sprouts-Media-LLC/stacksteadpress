@@ -9,8 +9,9 @@
 # unless the smoke test passed.
 #
 # Speed: the slow part of the image is compiling the PHP extensions. The smoke
-# test takes those layers from the cache main's last publish left (GitHub drops
-# a cache nobody used for 7 days; then they are built again). Each platform is
+# test keeps those layers, so the next push to the same pull request, and the
+# publish after a merge, don't compile them again. A newer FrankenPHP base image
+# or 7 days without use starts them afresh. Each platform is
 # built on a machine of its own kind: compiling for arm64 on an amd64 machine
 # took up to half an hour.
 #
@@ -54,6 +55,7 @@ jobs:
           load: true
           tags: stacksteadpress:test
           cache-from: type=gha,scope=stacksteadpress
+          cache-to: type=gha,mode=max,scope=stacksteadpress
       - name: Run the smoke test
         run: bash tests/smoke-test.sh --built
 
